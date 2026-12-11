@@ -69,7 +69,7 @@ jobs:
       - name: Set up Node (CDK CLI)
         uses: actions/setup-node@v4
         with:
-          node-version: "20"
+          node-version: "22"
 
       - name: Install CDK CLI
         run: npm install -g aws-cdk
@@ -77,9 +77,12 @@ jobs:
       - name: Install Python dependencies
         run: pip install -e ".[infra]"
 
+      # Los stacks leen paquetes construidos (gitignored): sin ellos `cdk synth` falla.
+      - name: Build Runtime, proxy and streaming Lambda packages
+        run: make build-runtime build-proxy build-stream
       - name: CDK synth
         working-directory: infra
         env:
           CDK_DEFAULT_ACCOUNT: "000000000000"
           CDK_DEFAULT_REGION: "us-east-1"
-        run: cdk synth --all --context account=000000000000 --context region=us-east-1
+        run: cdk synth --quiet --context account=000000000000 --context region=us-east-1

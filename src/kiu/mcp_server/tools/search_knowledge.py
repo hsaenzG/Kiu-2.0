@@ -6,10 +6,10 @@ Searches approved knowledge notes and returns fragments with their source.
 from __future__ import annotations
 
 import logging
-from typing import Annotated
+from typing import Annotated, Any
 
 from pydantic import BaseModel, Field, StringConstraints
-from strands import tool  # type: ignore[import-untyped]
+from strands import tool
 
 from kiu.domain.models.tool_result import SourceRef, ToolResult, ToolStatus
 from kiu.mcp_server.tools._base import new_correlation_id, sanitize
@@ -91,7 +91,7 @@ def kiu_search_knowledge(query: str, max_results: int = 3, provider: str | None 
 # In Fase 3 this is replaced by MCP connector calls to AWS Docs, GCP, MS Learn.
 # ---------------------------------------------------------------------------
 
-_KNOWLEDGE: list[dict] = [
+_KNOWLEDGE: list[dict[str, Any]] = [
     {
         "text": (
             "Amazon DynamoDB is a fully managed NoSQL database service that provides fast and "
@@ -167,7 +167,7 @@ def _query_knowledge_base(
     query: str,
     max_results: int,
     provider: str | None,
-) -> list[dict]:
+) -> list[dict[str, Any]]:
     """Simple keyword-match against the static knowledge base."""
     q = query.lower()
     matches = [

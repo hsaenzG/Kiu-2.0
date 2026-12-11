@@ -9,8 +9,8 @@ from __future__ import annotations
 import logging
 import os
 
-from strands import Agent  # type: ignore[import-untyped]
-from strands.models import BedrockModel  # type: ignore[import-untyped]
+from strands import Agent
+from strands.models import BedrockModel
 
 from kiu.agent.prompts import SYSTEM_PROMPT
 from kiu.mcp_server.tools.cloud_docs import kiu_docs_read, kiu_docs_search

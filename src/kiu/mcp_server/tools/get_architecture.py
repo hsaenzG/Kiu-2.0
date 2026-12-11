@@ -6,10 +6,10 @@ Returns the documented architecture of a permitted project.
 from __future__ import annotations
 
 import logging
-from typing import Annotated
+from typing import Annotated, Any
 
 from pydantic import BaseModel, Field, StringConstraints
-from strands import tool  # type: ignore[import-untyped]
+from strands import tool
 
 from kiu.domain.models.tool_result import SourceRef, ToolResult, ToolStatus
 from kiu.mcp_server.tools._base import new_correlation_id, sanitize
@@ -67,7 +67,7 @@ def kiu_get_architecture(project: str) -> str:
     return result.model_dump_json()
 
 
-_ARCHITECTURES: dict[str, dict] = {
+_ARCHITECTURES: dict[str, dict[str, Any]] = {
     "kiu-2.0": {
         "title": "Kiu 2.0 Architecture",
         "url": "https://github.com/hsaenzG/hazel-developer-insight-engine",

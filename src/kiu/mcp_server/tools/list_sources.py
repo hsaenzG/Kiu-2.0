@@ -7,8 +7,9 @@ from __future__ import annotations
 
 import logging
 from datetime import date
+from typing import Any
 
-from strands import tool  # type: ignore[import-untyped]
+from strands import tool
 
 from kiu.domain.models.tool_result import ToolResult
 from kiu.mcp_server.tools._base import new_correlation_id
@@ -16,7 +17,7 @@ from kiu.mcp_server.tools._base import new_correlation_id
 logger = logging.getLogger(__name__)
 
 # Source registry — updated manually in Phase 1; automated sync in Phase 3.
-_SOURCES: list[dict] = [
+_SOURCES: list[dict[str, Any]] = [
     {
         "provider": "aws",
         "name": "AWS Documentation",
