@@ -89,7 +89,8 @@ def kiu_explain_service(service_name: str, providers: list[str] | None = None) -
         return ToolResult.error(
             ToolStatus.NOT_FOUND,
             f"No documentation found for '{validated.service_name}' in {validated.providers}. "
-            "Try a different spelling or check kiu_list_sources for available topics.",
+            "El catalogo de Kiu es pequeno. Usa kiu_docs_search con provider aws, gcp o azure para "
+            "buscar en la documentacion oficial, o kiu_list_sources para ver los temas del catalogo.",
             cid,
         ).model_dump_json()
 

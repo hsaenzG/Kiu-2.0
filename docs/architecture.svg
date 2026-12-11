@@ -1,0 +1,150 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1360 740" width="1360" height="740" role="img" aria-labelledby="t d" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif">
+  <title id="t">Arquitectura de Kiu 2.0</title>
+  <desc id="d">El navegador y los clientes MCP llegan a Kiu con un token de Cognito. El chat pasa por API Gateway REST con streaming y una Lambda Node que aplica la cuota en DynamoDB antes de invocar el Runtime del agente en AgentCore. El agente usa Amazon Ergo, el catalogo de Kiu, la documentacion oficial de AWS, Google Cloud y Azure por MCP, y la busqueda web. El servidor MCP de Kiu corre en otro Runtime con JWT de Cognito. La API key de Google vive en Secrets Manager con una clave KMS.</desc>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M0 0 L10 5 L0 10 z" fill="#102a43"/>
+    </marker>
+    <style>
+      .bg { fill: #f5f8fa; }
+      .box { fill: #ffffff; stroke: #102a43; stroke-width: 1.5; }
+      .aws { stroke: #00a6a6; stroke-width: 2; }
+      .runtime { fill: #e6f3f4; stroke: #00a6a6; stroke-width: 2.5; }
+      .ext { fill: #ffffff; stroke: #36a9e1; stroke-width: 2; }
+      .secret { fill: #fff6e0; stroke: #f5b83d; stroke-width: 2; }
+      .inner { fill: #ffffff; stroke: #00a6a6; stroke-width: 1.2; }
+      .chat-only { fill: #ffffff; stroke: #f04b4b; stroke-width: 1.5; stroke-dasharray: 5 3; }
+      .band { fill: #ffffff; stroke: #52606d; stroke-width: 1; stroke-dasharray: 4 3; }
+      .h { font-size: 14px; font-weight: 700; fill: #102a43; }
+      .s { font-size: 12px; fill: #52606d; }
+      .m { font-size: 12px; fill: #102a43; }
+      .lbl { font-size: 11px; fill: #102a43; }
+      .pill { fill: #f5f8fa; stroke: #52606d; stroke-width: 0.8; }
+      .line { stroke: #102a43; stroke-width: 1.8; fill: none; marker-end: url(#arrow); }
+      .dash { stroke: #52606d; stroke-width: 1.5; fill: none; stroke-dasharray: 5 4; marker-end: url(#arrow); }
+      .title { font-size: 20px; font-weight: 800; fill: #102a43; }
+    </style>
+  </defs>
+
+  <rect class="bg" width="1360" height="740" rx="20"/>
+  <text class="title" x="30" y="34">Kiu 2.0 · Arquitectura</text>
+
+  <!-- Clientes -->
+  <rect class="box" x="30" y="170" width="180" height="90" rx="12"/>
+  <text class="h" x="120" y="198" text-anchor="middle">Navegador</text>
+  <text class="s" x="120" y="218" text-anchor="middle">React + Vite · Amplify Gen 3</text>
+  <text class="s" x="120" y="236" text-anchor="middle">kiu-ai.com</text>
+
+  <rect class="box" x="30" y="490" width="180" height="80" rx="12"/>
+  <text class="h" x="120" y="518" text-anchor="middle">Cliente MCP</text>
+  <text class="s" x="120" y="538" text-anchor="middle">Kiro, otros editores</text>
+
+  <!-- Cognito -->
+  <rect class="box aws" x="290" y="56" width="210" height="76" rx="12"/>
+  <text class="h" x="395" y="82" text-anchor="middle">Amazon Cognito</text>
+  <text class="s" x="395" y="100" text-anchor="middle">User pool · login SRP</text>
+  <text class="s" x="395" y="116" text-anchor="middle">ID token · access token</text>
+
+  <!-- API Gateway -->
+  <rect class="box aws" x="290" y="170" width="210" height="90" rx="12"/>
+  <text class="h" x="395" y="198" text-anchor="middle">API Gateway REST</text>
+  <text class="s" x="395" y="218" text-anchor="middle">Autorizador Cognito</text>
+  <text class="s" x="395" y="236" text-anchor="middle">Response streaming (SSE)</text>
+
+  <!-- Lambda -->
+  <rect class="box aws" x="580" y="170" width="200" height="90" rx="12"/>
+  <text class="h" x="680" y="198" text-anchor="middle">Lambda kiu-chat-stream</text>
+  <text class="s" x="680" y="218" text-anchor="middle">Node 22 · ARM64</text>
+  <text class="s" x="680" y="236" text-anchor="middle">Streaming + cuota por usuario</text>
+
+  <!-- DynamoDB -->
+  <rect class="box aws" x="580" y="310" width="200" height="70" rx="12"/>
+  <text class="h" x="680" y="338" text-anchor="middle">DynamoDB kiu-sessions</text>
+  <text class="s" x="680" y="358" text-anchor="middle">Reserva atómica de cuota</text>
+
+  <!-- Runtime del agente -->
+  <rect class="runtime" x="860" y="90" width="250" height="300" rx="16"/>
+  <text class="h" x="985" y="116" text-anchor="middle">AgentCore Runtime · kiu_agent</text>
+  <text class="s" x="985" y="134" text-anchor="middle">Un microVM aislado por sesión</text>
+  <rect class="inner" x="880" y="150" width="210" height="52" rx="8"/>
+  <text class="m" x="985" y="172" text-anchor="middle" font-weight="700">Strands Agent</text>
+  <text class="s" x="985" y="190" text-anchor="middle">Amazon Ergo (Bedrock)</text>
+  <rect class="inner" x="880" y="212" width="210" height="40" rx="8"/>
+  <text class="m" x="985" y="237" text-anchor="middle">Catálogo Kiu · 5 herramientas</text>
+  <rect class="inner" x="880" y="262" width="210" height="40" rx="8"/>
+  <text class="m" x="985" y="287" text-anchor="middle">kiu_docs_search / kiu_docs_read</text>
+  <rect class="chat-only" x="880" y="312" width="210" height="52" rx="8"/>
+  <text class="m" x="985" y="334" text-anchor="middle">kiu_web_search</text>
+  <text class="s" x="985" y="351" text-anchor="middle">Solo en el chat · costo por uso</text>
+
+  <!-- Runtime MCP -->
+  <rect class="runtime" x="860" y="470" width="250" height="110" rx="16"/>
+  <text class="h" x="985" y="498" text-anchor="middle">AgentCore Runtime · kiu_mcp</text>
+  <text class="s" x="985" y="518" text-anchor="middle">Servidor MCP · JWT de Cognito</text>
+  <text class="s" x="985" y="536" text-anchor="middle">7 herramientas de solo lectura</text>
+  <text class="s" x="985" y="554" text-anchor="middle">Incluye kiu_docs_* (sin web)</text>
+
+  <!-- Externos -->
+  <text class="s" x="1255" y="172" text-anchor="middle">Docs oficiales (MCP públicos)</text>
+  <rect class="ext" x="1170" y="190" width="170" height="44" rx="10"/>
+  <text class="m" x="1255" y="210" text-anchor="middle" font-weight="700">AWS Knowledge MCP</text>
+  <text class="s" x="1255" y="226" text-anchor="middle">Sin autenticación</text>
+  <rect class="ext" x="1170" y="245" width="170" height="44" rx="10"/>
+  <text class="m" x="1255" y="265" text-anchor="middle" font-weight="700">Microsoft Learn MCP</text>
+  <text class="s" x="1255" y="281" text-anchor="middle">Sin autenticación</text>
+  <rect class="ext" x="1170" y="300" width="170" height="44" rx="10"/>
+  <text class="m" x="1255" y="320" text-anchor="middle" font-weight="700">Google Developer</text>
+  <text class="s" x="1255" y="336" text-anchor="middle">Knowledge MCP · API key</text>
+  <rect class="ext" x="1170" y="360" width="170" height="44" rx="10"/>
+  <text class="m" x="1255" y="380" text-anchor="middle" font-weight="700">Nova Web Grounding</text>
+  <text class="s" x="1255" y="396" text-anchor="middle">Bedrock · búsqueda web</text>
+
+  <rect class="secret" x="1170" y="420" width="170" height="60" rx="10"/>
+  <text class="m" x="1255" y="443" text-anchor="middle" font-weight="700">Secrets Manager + KMS</text>
+  <text class="s" x="1255" y="461" text-anchor="middle">API key de Google · CMK</text>
+
+  <!-- Flechas -->
+  <path class="line" d="M120 170 V94 H290"/>
+  <g><rect class="pill" x="150" y="80" width="64" height="18" rx="9"/><text class="lbl" x="182" y="93" text-anchor="middle">1 · login</text></g>
+
+  <path class="line" d="M210 215 H290"/>
+  <g><rect class="pill" x="212" y="196" width="76" height="18" rx="9"/><text class="lbl" x="250" y="209" text-anchor="middle">SSE · token</text></g>
+
+  <path class="dash" d="M395 170 V132"/>
+  <g><rect class="pill" x="402" y="143" width="72" height="18" rx="9"/><text class="lbl" x="438" y="156" text-anchor="middle">valida JWT</text></g>
+
+  <path class="line" d="M500 215 H580"/>
+  <g><rect class="pill" x="510" y="196" width="60" height="18" rx="9"/><text class="lbl" x="540" y="209" text-anchor="middle">invoca</text></g>
+
+  <path class="line" d="M680 260 V310"/>
+  <g><rect class="pill" x="690" y="276" width="48" height="18" rx="9"/><text class="lbl" x="714" y="289" text-anchor="middle">cuota</text></g>
+
+  <path class="line" d="M780 215 H860"/>
+  <g><rect class="pill" x="782" y="196" width="76" height="18" rx="9"/><text class="lbl" x="820" y="209" text-anchor="middle">stream:true</text></g>
+
+  <path class="line" d="M1090 282 L1170 212"/>
+  <path class="line" d="M1090 282 L1170 267"/>
+  <path class="line" d="M1090 282 L1170 322"/>
+  <path class="line" d="M1090 338 L1170 382"/>
+
+  <path class="dash" d="M1050 390 V450 H1170"/>
+  <g><rect class="pill" x="1054" y="412" width="104" height="18" rx="9"/><text class="lbl" x="1106" y="425" text-anchor="middle">lee la API key</text></g>
+  <path class="dash" d="M1110 525 H1255 V480"/>
+
+  <path class="line" d="M210 530 H860"/>
+  <g><rect class="pill" x="340" y="510" width="360" height="18" rx="9"/><text class="lbl" x="520" y="523" text-anchor="middle">Bearer access token · AgentCore valida el JWT de Cognito</text></g>
+
+  <!-- Operacion -->
+  <rect class="band" x="30" y="620" width="1310" height="90" rx="14"/>
+  <text class="h" x="50" y="646">Operación y costos</text>
+  <text class="m" x="50" y="670">CloudWatch: logs y alarmas (errores, throttles, duración, DLQ) → SNS → correo</text>
+  <text class="m" x="50" y="690">AWS Budgets: 50 USD al mes, avisos al 50 %, 80 % y 100 % (real y pronóstico)</text>
+  <text class="m" x="760" y="670">Infraestructura: AWS CDK v2 (Python) · 7 stacks</text>
+  <text class="s" x="760" y="690">Observability · Storage · Agent · Auth · Mcp · Stream · Budget</text>
+
+  <!-- Leyenda -->
+  <g transform="translate(30,592)">
+    <path class="line" d="M0 8 H34"/><text class="lbl" x="42" y="12">Llamada</text>
+    <path class="dash" d="M120 8 H154"/><text class="lbl" x="162" y="12">Validación o lectura de secreto</text>
+  </g>
+</svg>

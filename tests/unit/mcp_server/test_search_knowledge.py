@@ -70,3 +70,21 @@ def test_sources_have_required_fields():
         assert "provider" in src
         assert "url" in src
         assert "title" in src
+
+
+def test_unknown_service_with_generic_words_returns_no_results():
+    """Regresion: "serverless" no debe traer Lambda ni Cloud Functions para Aurora."""
+    import json
+
+    from kiu.mcp_server.tools.search_knowledge import kiu_search_knowledge
+    out = json.loads(kiu_search_knowledge(query="Aurora PostgreSQL Serverless"))
+    assert out["status"] == "not_found"
+    assert "kiu_docs_search" in out["error_message"]
+def test_specific_keywords_still_match_as_whole_words():
+    import json
+
+    from kiu.mcp_server.tools.search_knowledge import kiu_search_knowledge
+    assert json.loads(kiu_search_knowledge(query="Que es Lambda serverless?"))["status"] == "ok"
+    assert json.loads(kiu_search_knowledge(query="bucket de S3"))["status"] == "ok"
+    # "s3" no debe coincidir dentro de otra palabra
+    assert json.loads(kiu_search_knowledge(query="cs3000 modelo"))["status"] == "not_found"

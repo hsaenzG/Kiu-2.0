@@ -2,6 +2,7 @@ import { CodeBlock } from "../components/CodeBlock";
 import { TokenCopy } from "../components/TokenCopy";
 import { config } from "../config";
 import {
+  CHAT_FEATURES,
   CHAT_STEPS,
   FEATURES,
   MCP_STEPS,
@@ -81,8 +82,8 @@ function About() {
           </p>
           <p className="paragraph">
             Kiu no es el chatbot de un proveedor: es la capa de orientación que ayuda a navegar el ecosistema
-            cloud. Hoy consulta un catálogo curado de AWS, Google Cloud y Microsoft Learn; los conectores en
-            vivo están en camino.
+            cloud. Hoy consulta en vivo la documentación oficial de AWS, Google Cloud y Microsoft Azure, y cita
+            la fuente de cada respuesta.
           </p>
           <ul className="pillars" aria-label="Qué hace Kiu">
             {PILLARS.map((pillar) => (
@@ -100,7 +101,7 @@ function Features() {
     <section id="features" className="section container">
       <h2 className="heading-2 text-gradient centered">Funcionalidades de Kiu</h2>
       <p className="paragraph centered section__lead">
-        Cinco herramientas de solo lectura. Las mismas funcionan en el chat y como servidor MCP.
+        Siete herramientas de solo lectura. Las mismas funcionan en el chat y como servidor MCP.
       </p>
       <ul className="features">
         {FEATURES.map((feature) => (
@@ -111,6 +112,16 @@ function Features() {
             <Link to="/chat" className="feature__example">
               Prueba: “{feature.example}”
             </Link>
+          </li>
+        ))}
+      </ul>
+      <h3 className="heading-4 centered features__subtitle">Además, en el chat</h3>
+      <ul className="features features--four">
+        {CHAT_FEATURES.map((feature) => (
+          <li key={feature.title} className="feature feature--chat">
+            <code className="feature__tool">{feature.label}</code>
+            <h4 className="heading-4">{feature.title}</h4>
+            <p className="paragraph">{feature.description}</p>
           </li>
         ))}
       </ul>

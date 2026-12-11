@@ -23,7 +23,7 @@ import re
 import time
 from dataclasses import dataclass
 from enum import StrEnum
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
 import boto3
 from mcp import Client
@@ -208,8 +208,7 @@ async def _guarded(provider: Provider, cid: str, name: str, coro: Any) -> Any:
         # El detalle va al log (solo el tipo); al modelo y al usuario, un mensaje generico.
         logger.warning("%s fallo: provider=%s type=%s cid=%s", name, provider.value, type(exc).__name__, cid)
         return _unavailable(provider, cid)
-@tool
-async def kiu_docs_search(provider: str, query: str) -> str:
+async def docs_search(provider: Literal["aws", "gcp", "azure"], query: str) -> str:
     """Busca en la documentacion oficial de un proveedor cloud y devuelve fragmentos con su URL.
     Usala para preguntas sobre servicios, APIs, limites, configuracion o buenas practicas. Para
     comparar proveedores, llamala una vez por proveedor. Cita siempre las URLs devueltas.
@@ -251,8 +250,7 @@ async def kiu_docs_search(provider: str, query: str) -> str:
         ).model_dump_json()
     logger.info("kiu_docs_search: provider=%s query_len=%d cid=%s", validated.provider.value, len(validated.query), cid)
     return str(await _guarded(validated.provider, cid, "kiu_docs_search", run()))
-@tool
-async def kiu_docs_read(provider: str, ref: str) -> str:
+async def docs_read(provider: Literal["aws", "gcp", "azure"], ref: str) -> str:
     """Lee una pagina de documentacion oficial devuelta antes por kiu_docs_search.
     Usala solo cuando los fragmentos de la busqueda no tengan el detalle necesario.
     Args:
@@ -306,3 +304,7 @@ async def kiu_docs_read(provider: str, ref: str) -> str:
         ).model_dump_json()
     logger.info("kiu_docs_read: provider=%s cid=%s", validated.provider.value, cid)
     return str(await _guarded(validated.provider, cid, "kiu_docs_read", run()))
+# Una sola implementacion para dos consumidores: el agente del chat (Strands) y el servidor MCP
+# de Kiu, que las registra con `mcp.add_tool(docs_search, name="kiu_docs_search")`.
+kiu_docs_search = tool(name="kiu_docs_search")(docs_search)
+kiu_docs_read = tool(name="kiu_docs_read")(docs_read)

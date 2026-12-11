@@ -356,6 +356,15 @@ section[id] {
   background: var(--surface-2);
 }
 
+.features--four {
+  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+}
+.features__subtitle {
+  margin-block: var(--space-4) var(--space-2);
+}
+.feature--chat {
+  border-left-color: var(--kiu-blue);
+}
 .feature__example {
   margin-top: auto;
   color: var(--accent-text);
