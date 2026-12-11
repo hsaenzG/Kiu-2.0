@@ -1,38 +1,40 @@
 # Kiu 2.0
 
-Plataforma educativa multi-cloud para aprender a construir agentes sobre infraestructura real. Kiu responde preguntas de desarrollo de aplicaciones y nube (AWS, Google Cloud, Azure), revisa planes de infraestructura y expone sus herramientas como servidor MCP.
+Plataforma educativa multi-cloud para aprender a construir agentes sobre infraestructura real. Kiu explica servicios de AWS, Google Cloud y Azure, los compara con documentación oficial, revisa planes de infraestructura y expone sus herramientas como servidor MCP.
 
 Sitio: https://kiu-ai.com
 
+## Qué puedes hacer con Kiu
+
+- **Chat web** con login, sesiones aisladas y respuestas en streaming. Renderiza Markdown: tablas, listas, citas y bloques de código con resaltado y botón de copiar.
+- **Documentación oficial en vivo** de AWS, Google Cloud y Azure, con enlaces a la fuente.
+- **Búsqueda web** con citas para temas recientes (solo en el chat).
+- **Revisión de planes de infraestructura**: detecta credenciales en texto plano, acceso público, `0.0.0.0/0` y permisos de administrador.
+- **Servidor MCP remoto** con 7 herramientas de solo lectura. Con la sesión iniciada, el botón **Conectar por MCP** copia la URL, la configuración y tu token.
+- **Alcance acotado**: Kiu responde solo sobre desarrollo de aplicaciones e infraestructura en la nube.
+
 ## Arquitectura
 
-```
-Navegador (React/Vite, Amplify Gen 3)
-   │  SSE con fetch + ID token de Cognito
-   ▼
-API Gateway REST (autorizador Cognito, response streaming)      KiuStream
-   ▼
-Lambda kiu-chat-stream (Node 22, ARM64)  ── cuota por usuario ──▶ DynamoDB
-   ▼
-AgentCore Runtime "kiu_agent" (un microVM aislado por sesión)    KiuAgent
-   ▼
-Strands Agent + Amazon Ergo (Bedrock) + herramientas Kiu
+![Arquitectura de Kiu 2.0](docs/architecture.svg)
 
-Clientes MCP (Kiro, etc.) ── access token ──▶ AgentCore Runtime "kiu_mcp"   KiuMcp
-```
+1. **Chat:** el navegador inicia sesión con Cognito y envía `POST /chat` con el ID token. API Gateway REST valida el token y transmite la respuesta (SSE) desde la Lambda `kiu-chat-stream`, que reserva la cuota en DynamoDB e invoca el Runtime del agente.
+2. **Agente:** un Runtime de AgentCore por sesión (un microVM aislado). Strands Agents con Amazon Ergo usa el catálogo de Kiu, la documentación oficial de cada proveedor por MCP y la búsqueda web.
+3. **MCP:** los clientes MCP llaman a otro Runtime (`kiu_mcp`) con el access token de Cognito. AgentCore valida el JWT.
+4. **Secretos:** la API key de Google Developer Knowledge vive en Secrets Manager, cifrada con una CMK propia.
 
 | Capa | Tecnología |
 |---|---|
 | Agente | Python 3.12, Strands Agents |
 | Modelo | Amazon Ergo (`us.amazon.ergo-1.0`) en Bedrock |
 | Hosting del agente y del MCP | Amazon Bedrock AgentCore Runtime |
-| Streaming | API Gateway REST + Lambda Node.js (SSE) |
+| Streaming | API Gateway REST + Lambda Node.js 22 (SSE) |
 | Autenticación | Amazon Cognito (SRP), JWT |
 | Cuotas | DynamoDB (`ADD` atómico, plan free de 50 consultas) |
-| Búsqueda web | Nova Web Grounding (solo en el chat, no en el MCP) |
+| Búsqueda web | Nova Web Grounding (solo en el chat) |
+| Documentación | AWS Knowledge MCP, Microsoft Learn MCP, Google Developer Knowledge MCP |
 | Frontend | React 19 + Vite, Amplify Gen 3 |
 | IaC | AWS CDK v2 (Python) |
-| Calidad | ruff, mypy, pytest, vitest, node:test |
+| Calidad | ruff, mypy, pytest, vitest, `node --test` |
 
 ## Stacks de CDK
 
@@ -40,12 +42,50 @@ Clientes MCP (Kiro, etc.) ── access token ──▶ AgentCore Runtime "kiu_m
 |---|---|
 | `KiuObservability` | Log group y metric filters |
 | `KiuStorage` | Tabla `kiu-sessions` y bucket de artefactos |
-| `KiuAgent` | Runtime del agente, Lambda proxy (legado), DLQ, alarmas, SNS |
+| `KiuAgent` | Runtime del agente, Lambda proxy (legado), DLQ, alarmas, tópico SNS con correo, secreto de Google y su CMK |
 | `KiuAuth` | Cognito (pool y client) y HTTP API (legado) |
 | `KiuMcp` | Servidor MCP en AgentCore con JWT de Cognito |
 | `KiuStream` | API REST con streaming y Lambda `kiu-chat-stream` |
+| `KiuBudget` | Presupuesto mensual de la cuenta con avisos por correo |
 
 El HTTP API con la Lambda Python (`POST /invoke`) no soporta streaming. Sigue desplegado como legado y se puede retirar.
+
+## Herramientas
+
+| Herramienta | Descripción | Chat | MCP |
+|---|---|---|---|
+| `kiu_search_knowledge` | Busca en el catálogo aprobado de Kiu | sí | sí |
+| `kiu_get_architecture` | Arquitectura documentada de un proyecto | sí | sí |
+| `kiu_explain_service` | Compara un servicio entre AWS, GCP y Azure (catálogo) | sí | sí |
+| `kiu_validate_plan` | Revisa un plan de infra contra reglas de seguridad y costo | sí | sí |
+| `kiu_list_sources` | Proveedores registrados con versión y fecha | sí | sí |
+| `kiu_docs_search` | Busca en la documentación oficial de AWS, Google Cloud o Azure | sí | sí |
+| `kiu_docs_read` | Lee una página de documentación devuelta por la búsqueda | sí | sí |
+| `kiu_web_search` | Búsqueda web con Nova Web Grounding | sí | no |
+
+El catálogo estático es pequeño a propósito (4 servicios de AWS y 6 fragmentos). Para cualquier servicio fuera de él, Kiu usa `kiu_docs_search`. `kiu_web_search` no está en el MCP porque cuesta por uso y el MCP no tiene cuota por usuario.
+
+## Documentación oficial por proveedor
+
+Kiu no conecta los servidores MCP completos al modelo. Los envuelve en dos herramientas con proveedor y URLs permitidos, tamaño acotado y salida saneada (ADR-021). Son de solo lectura y no dan acceso a recursos de ninguna cuenta.
+
+| Proveedor | Servidor MCP | Autenticación |
+|---|---|---|
+| AWS | `https://knowledge-mcp.global.api.aws` | ninguna |
+| Azure | `https://learn.microsoft.com/api/mcp` (Microsoft Learn) | ninguna |
+| Google Cloud | `https://developerknowledge.googleapis.com/mcp` | API key en Secrets Manager |
+
+Para cargar o cambiar la API key de Google (una clave de API restringida a la Developer Knowledge API, no una cuenta de servicio):
+
+```bash
+echo '{"api_key": "AIza..."}' > google-key.json
+aws secretsmanager put-secret-value \
+  --secret-id kiu/google-developer-knowledge-api-key \
+  --secret-string file://google-key.json
+rm google-key.json
+```
+
+El agente la relee cada 5 minutos, sin redesplegar. Sin key, Kiu responde con AWS y Azure y avisa que no pudo verificar Google Cloud.
 
 ## Contrato de streaming (SSE)
 
@@ -59,11 +99,20 @@ El HTTP API con la Lambda Python (`POST /invoke`) no soporta streaming. Sigue de
 | `{"type":"done"}` | Fin correcto |
 | `{"type":"error"}` | Fallo genérico (la consulta se reembolsa) |
 
-Errores sin stream: 400 (entrada inválida), 401, 429 (cuota agotada), 502/503.
+Errores sin stream: 400 (entrada inválida), 401, 429 (cuota agotada), 502 y 503.
 
-## Alcance del agente
+## Alcance y seguridad
 
-El prompt restringe a Kiu a desarrollo de aplicaciones e infraestructura en la nube. Rechaza temas ajenos, juegos de rol y pedidos de revelar sus instrucciones. Los casos están en `tests/evals/`.
+- **Alcance:** el prompt limita a Kiu al desarrollo de aplicaciones y la infraestructura en la nube. Rechaza temas ajenos, juegos de rol y pedidos de revelar sus instrucciones. Los casos están en `tests/evals/`.
+- **Aislamiento:** un microVM por conversación. El `runtimeSessionId` se deriva en el servidor a partir del `sub` del JWT.
+- **Contenido no confiable:** la documentación y la web se tratan como datos. El chat no ejecuta HTML, bloquea imágenes de Markdown y solo enlaza `http(s)` y `mailto`.
+- **Mínimo privilegio:** cada rol tiene permisos acotados a sus recursos. El rol del Runtime solo invoca Ergo y lee un secreto.
+- **Secretos:** nunca en código ni en variables de entorno en texto plano.
+
+## Operación y costos
+
+- **Alarmas:** errores, throttles, duración y DLQ de la Lambda llegan por SNS al correo configurado en `alarm_email` (hay que confirmar la suscripción una vez).
+- **Presupuesto:** `kiu-monthly-cost`, 50 USD al mes en toda la cuenta, con avisos al 50 %, 80 % y 100 % del gasto real y al 100 % del pronóstico (`budget_usd` en `infra/cdk.json`).
 
 ## Inicio rápido
 
@@ -73,11 +122,14 @@ make install-dev
 make ci            # lint + tipos + tests + cdk synth
 ```
 
-Evaluaciones en vivo del prompt (usan Bedrock real, tienen costo):
+| Qué | Comando |
+|---|---|
+| Tests de Python (unit y contrato) | `pytest tests/unit tests/contract` |
+| Evaluaciones en vivo del prompt (usan Bedrock real, tienen costo) | `KIU_RUN_LIVE_EVALS=1 pytest tests/evals -v --no-cov` |
+| Lambda de streaming | `cd services/chat-stream && npm test` |
+| Frontend | `cd web && npm test` |
 
-```bash
-KIU_RUN_LIVE_EVALS=1 pytest tests/evals -v --no-cov
-```
+El CI de GitHub Actions ejecuta ruff, mypy, los tests de Python y `cdk synth` (construye antes los paquetes del Runtime, del proxy y de la Lambda de streaming).
 
 ## Estructura
 
@@ -90,47 +142,24 @@ runtime/          # main.py (agente) y mcp_main.py (MCP) para AgentCore
 services/chat-stream/   # Lambda Node 22 con response streaming
 infra/            # CDK: app.py y stacks/
 web/              # Sitio React/Vite (Amplify Gen 3)
+docs/             # architecture.svg
 tests/            # unit, contract y evals
 ```
 
-## Herramientas
-
-| Herramienta | Descripción | Chat | MCP |
-|---|---|---|---|
-| `kiu_search_knowledge` | Busca en la base de conocimiento aprobada | sí | sí |
-| `kiu_get_architecture` | Arquitectura documentada de un proyecto | sí | sí |
-| `kiu_explain_service` | Compara un servicio entre AWS, GCP y Azure | sí | sí |
-| `kiu_validate_plan` | Revisa un plan de infra contra reglas de seguridad y costo | sí | sí |
-| `kiu_list_sources` | Proveedores registrados con versión y fecha | sí | sí |
-| `kiu_web_search` | Búsqueda web con Nova Web Grounding | sí | no |
-| `kiu_docs_search` | Busca en la documentación oficial de AWS, Google Cloud o Azure | sí | sí |
-| `kiu_docs_read` | Lee una página de documentación devuelta por la búsqueda | sí | sí |
-
-## Documentación oficial por proveedor (MCP)
-
-El agente del chat consulta los servidores MCP de documentación de cada nube. Son de solo lectura y no dan acceso a recursos de ninguna cuenta. Kiu no expone los servidores completos al modelo: los envuelve en dos herramientas con proveedor y URLs permitidos, tamaño acotado y salida saneada (ADR-021).
-
-| Proveedor | Servidor MCP | Autenticación |
-|---|---|---|
-| AWS | `https://knowledge-mcp.global.api.aws` | ninguna |
-| Azure | `https://learn.microsoft.com/api/mcp` (Microsoft Learn) | ninguna |
-| Google Cloud | `https://developerknowledge.googleapis.com/mcp` | API key en Secrets Manager |
-
-Las dos herramientas están también en el servidor MCP de Kiu. `kiu_web_search` no, porque tiene costo por uso y el MCP no tiene cuota por usuario.
-
-Para activar Google Cloud: habilita la Developer Knowledge API en un proyecto de Google Cloud, crea una API key restringida a esa API y guárdala (sin dejarla en el historial del shell):
-
-```bash
-aws secretsmanager put-secret-value \
-  --secret-id kiu/google-developer-knowledge-api-key \
-  --secret-string file://google-key.json   # {"api_key": "..."}
-```
-
-El agente relee la key cada 5 minutos, así que no hace falta redesplegar. Sin key, Kiu responde con AWS y Azure y avisa que no pudo verificar Google Cloud.
-
 ## Conectar un cliente MCP
 
-Con sesión iniciada en el chat, el botón **Conectar por MCP** copia la URL del servidor, la configuración y tu token de acceso (dura 1 hora y no se muestra en pantalla). Pon el token en la variable `KIU_TOKEN` y usa la configuración `mcp.json` copiada.
+Con sesión iniciada en el chat, el botón **Conectar por MCP** copia la URL del servidor, la configuración y tu token de acceso (dura 1 hora y no se muestra en pantalla). Pon el token en la variable `KIU_TOKEN` y usa la configuración `mcp.json` copiada:
+
+```json
+{
+  "mcpServers": {
+    "kiu": {
+      "url": "<URL del servidor MCP>",
+      "headers": { "Authorization": "Bearer ${KIU_TOKEN}" }
+    }
+  }
+}
+```
 
 ## Despliegue
 
@@ -141,7 +170,7 @@ export BUILD_RUNTIME_PKG=$(pwd)/../build/runtime_package BUILD_PROXY_PKG=$(pwd)/
 cdk deploy <Stack> --exclusively --context account=ACCOUNT --context region=REGION
 ```
 
-Los stacks se referencian entre sí: despliega en orden `KiuObservability`, `KiuStorage`, `KiuAgent`, `KiuAuth`, `KiuMcp`, `KiuStream`. Los orígenes CORS salen del contexto `web_origins` de `infra/cdk.json`.
+Los stacks se referencian entre sí: despliega en orden `KiuObservability`, `KiuStorage`, `KiuAgent`, `KiuAuth`, `KiuMcp`, `KiuStream`, `KiuBudget`. Los orígenes CORS, el correo de alarmas y el presupuesto salen del contexto de `infra/cdk.json` (`web_origins`, `alarm_email`, `budget_usd`).
 
 Sitio web (desde `web/`, con las variables `VITE_API_URL`, `VITE_USER_POOL_ID`, `VITE_USER_POOL_CLIENT_ID`, `VITE_MCP_URL`):
 
@@ -164,13 +193,12 @@ aws amplifygen3 deploy -e production
 | `KIU_FREE_QUERY_LIMIT` | Límite del plan free (sale del modelo de dominio) |
 | `KIU_ALLOWED_ORIGINS` | Orígenes CORS de la Lambda de streaming |
 
-Nunca pongas secretos en código ni en variables de entorno en texto plano. Usa AWS Secrets Manager.
-
 ## Decisiones arquitecturales
 
-Ver el vault de Obsidian: `Projects/Kiu-2.0/Decisions.md` (ADR-001 a ADR-020).
+Ver el vault de Obsidian: `Projects/Kiu-2.0/Decisions.md` (ADR-001 a ADR-021).
 
 ## Roadmap
 
-- **Hecho:** agente en AgentCore Runtime, auth con Cognito, MCP remoto, sitio con streaming, Ergo, búsqueda web, alcance restringido, documentación oficial de AWS, Google Cloud y Azure vía MCP (ADR-021).
-- **Siguiente:** búsqueda de recursos en vivo (solo lectura), plan Pro y billing, Gateway multicloud con auth inbound/outbound.
+- **Hecho:** agente en AgentCore Runtime, auth con Cognito, MCP remoto, sitio con streaming y Markdown, Ergo, búsqueda web, alcance restringido, documentación oficial de AWS, Google Cloud y Azure vía MCP, alarmas por correo y presupuesto.
+- **Siguiente:** búsqueda de recursos en vivo (solo lectura), límites por usuario también en el MCP, plan Pro y billing.
+- **Después:** OAuth para clientes MCP (sin copiar el token), Gateway multicloud con auth inbound/outbound y aprobación humana antes de cualquier acción que modifique recursos.

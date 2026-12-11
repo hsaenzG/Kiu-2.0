@@ -72,6 +72,40 @@ export const FEATURES: Feature[] = [
   },
 ];
 
+export interface ChatFeature {
+  label: string;
+  title: string;
+  description: string;
+}
+
+/** Funciones que ya estan en el chat y no son herramientas del servidor MCP. */
+export const CHAT_FEATURES: ChatFeature[] = [
+  {
+    label: "kiu_web_search",
+    title: "Busca en la web con citas",
+    description:
+      "Para tecnologías o novedades recientes que no están en la documentación, Kiu busca en la web y cita las fuentes. Solo está en el chat.",
+  },
+  {
+    label: "Streaming",
+    title: "Respuestas en tiempo real",
+    description:
+      "Ves la respuesta mientras se escribe, sabes cuándo Kiu consulta la documentación o la web, y puedes detenerla cuando quieras.",
+  },
+  {
+    label: "Markdown y código",
+    title: "Tablas, listas y código",
+    description:
+      "Las respuestas muestran tablas, listas y bloques de código con resaltado de sintaxis y botón para copiar.",
+  },
+  {
+    label: "Conectar por MCP",
+    title: "Conecta tu editor desde el chat",
+    description:
+      "Con tu sesión iniciada, copia la URL del servidor, la configuración y tu token sin mostrarlo en pantalla.",
+  },
+];
+
 export const PRINCIPLES = [
   {
     title: "Neutral frente al proveedor",
@@ -105,7 +139,7 @@ export const CHAT_STEPS = [
 
 export const MCP_STEPS = [
   "Ingresa o crea tu cuenta en el chat: es el mismo usuario para el chat y para MCP.",
-  "Copia tu token de acceso aquí abajo (dura 1 hora) y guárdalo en una variable de entorno: export KIU_TOKEN=\"...\"",
+  "Copia tu token de acceso aquí abajo, o con el botón Conectar por MCP del chat (dura 1 hora), y guárdalo en una variable de entorno: export KIU_TOKEN=\"...\"",
   "Agrega Kiu a tu cliente MCP con la configuración de la derecha y reinícialo. Kiro: .kiro/settings/mcp.json.",
 ];
 
@@ -131,20 +165,25 @@ export interface RoadmapItem {
 export const ROADMAP: RoadmapItem[] = [
   {
     phase: "Ahora",
-    title: "Agente mínimo",
+    title: "Agente multi-cloud",
     status: "now",
     items: [
-      "Chat web con login y sesiones aisladas",
-      "7 herramientas de solo lectura",
-      "Servidor MCP remoto (AgentCore Runtime) y local",
-      "Catálogo curado de AWS, Google Cloud y Microsoft Learn",
+      "Chat web con login, sesiones aisladas y respuestas en streaming",
+      "Documentación oficial en vivo de AWS, Google Cloud y Azure",
+      "Búsqueda web con citas (solo en el chat)",
+      "Servidor MCP remoto con 7 herramientas de solo lectura",
+      "Alcance acotado a desarrollo de aplicaciones y nube",
     ],
   },
   {
     phase: "Siguiente",
-    title: "Conectores en vivo",
+    title: "Más fuentes y control",
     status: "next",
-    items: ["Documentación consultada en tiempo real", "Búsqueda y validación ampliadas", "Contract tests públicos"],
+    items: [
+      "Búsqueda de recursos en vivo, solo lectura",
+      "Límites por usuario también en el servidor MCP",
+      "Contract tests públicos",
+    ],
   },
   {
     phase: "Después",
