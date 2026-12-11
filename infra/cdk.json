@@ -29,6 +29,8 @@
     "@aws-cdk/aws-ecs:enableCircuitBreakerEcsRollingUpdateWithEcsDeploymentController": true,
     "@aws-cdk/aws-ecs:enableCircuitBreakerWithRollback": true,
     "@aws-cdk/aws-ecs:enableCircuitBreakerWithRollbackAndAlarmsEnabled": true,
-    "@aws-cdk/core:defaultCrossStackReferences": "both"
+    "@aws-cdk/core:defaultCrossStackReferences": "both",
+    "alarm_email": "hazel.saenz@gmail.com",
+    "budget_usd": 50
   }
 }

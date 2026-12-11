@@ -13,6 +13,7 @@ from strands import Agent  # type: ignore[import-untyped]
 from strands.models import BedrockModel  # type: ignore[import-untyped]
 
 from kiu.agent.prompts import SYSTEM_PROMPT
+from kiu.mcp_server.tools.cloud_docs import kiu_docs_read, kiu_docs_search
 from kiu.mcp_server.tools.explain_service import kiu_explain_service
 from kiu.mcp_server.tools.get_architecture import kiu_get_architecture
 from kiu.mcp_server.tools.list_sources import kiu_list_sources
@@ -59,6 +60,9 @@ def build_agent() -> Agent:
             kiu_list_sources,
             # Solo en el chat (ADR-018): tiene costo por uso y el MCP remoto no tiene cuota.
             kiu_web_search,
+            # Documentacion oficial de AWS, Google Cloud y Azure via MCP (ADR-021). Solo en el chat.
+            kiu_docs_search,
+            kiu_docs_read,
         ],
     )
 

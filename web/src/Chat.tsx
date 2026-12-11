@@ -14,6 +14,8 @@ interface Msg {
 
 const TOOL_LABELS: Record<string, string> = {
   kiu_web_search: "Buscando en la web…",
+  kiu_docs_search: "Consultando la documentación oficial…",
+  kiu_docs_read: "Leyendo la documentación…",
 };
 const toolLabel = (name: string) => TOOL_LABELS[name] ?? "Consultando herramientas…";
 

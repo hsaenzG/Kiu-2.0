@@ -25,9 +25,12 @@ import aws_cdk.aws_cloudwatch as cloudwatch
 import aws_cdk.aws_cloudwatch_actions as cloudwatch_actions
 import aws_cdk.aws_dynamodb as dynamodb
 import aws_cdk.aws_iam as iam
+import aws_cdk.aws_kms as kms
 import aws_cdk.aws_lambda as lambda_
 import aws_cdk.aws_logs as logs
+import aws_cdk.aws_secretsmanager as secretsmanager
 import aws_cdk.aws_sns as sns
+import aws_cdk.aws_sns_subscriptions as subs
 import aws_cdk.aws_sqs as sqs
 from constructs import Construct
 
@@ -78,6 +81,30 @@ class AgentStack(cdk.Stack):
         super().__init__(scope, construct_id, **kwargs)
 
         # -------------------------------------------------------------------
+        # API key de Google Developer Knowledge (documentacion de Google Cloud, ADR-021)
+        # -------------------------------------------------------------------
+        # CMK dedicada con rotacion anual. El valor inicial es un marcador: la key real la
+        # carga el operador (put-secret-value) y CloudFormation no la sobrescribe en despliegues
+        # posteriores mientras la plantilla no cambie. Sin key, Kiu responde sin Google Cloud.
+        # Google no permite rotar la key automaticamente: se rota a mano (ver Security.md).
+        google_docs_key = kms.Key(
+            self,
+            "GoogleDocsSecretKey",
+            description="CMK del secreto con la API key de Google Developer Knowledge.",
+            enable_key_rotation=True,
+            removal_policy=cdk.RemovalPolicy.RETAIN,
+        )
+        self.google_docs_secret = secretsmanager.Secret(
+            self,
+            "GoogleDocsApiKey",
+            secret_name="kiu/google-developer-knowledge-api-key",
+            description="API key de Google Developer Knowledge MCP. Formato: {\"api_key\": \"...\"}.",
+            encryption_key=google_docs_key,
+            secret_string_value=cdk.SecretValue.unsafe_plain_text('{"api_key": "NOT-SET"}'),
+            removal_policy=cdk.RemovalPolicy.RETAIN,
+        )
+
+        # -------------------------------------------------------------------
         # AgentCore Runtime — el agente, un microVM aislado por sesion
         # -------------------------------------------------------------------
         runtime_dir = _package_dir("BUILD_RUNTIME_PKG", "build/runtime_package", "build-runtime")
@@ -103,9 +130,12 @@ class AgentStack(cdk.Stack):
             environment_variables={
                 "KIU_MODEL_ID": _MODEL_ID,
                 "KIU_WEB_SEARCH_MODEL_ID": _WEB_SEARCH_MODEL_ID,
+                "KIU_GOOGLE_DOCS_SECRET_ARN": self.google_docs_secret.secret_arn,
                 "LOG_LEVEL": "INFO",
             },
         )
+        # Solo lectura de ESTE secreto (y su CMK). Sin wildcards.
+        self.google_docs_secret.grant_read(self.runtime)
 
         # Bedrock: solo Ergo (perfil de inferencia + modelo base en us-*), no bedrock:*.
         self.runtime.add_to_role_policy(
@@ -234,6 +264,11 @@ class AgentStack(cdk.Stack):
             comparison_operator=ge,
             treat_missing_data=no_data,
         )
+        # Correo de alarmas (contexto `alarm_email` de cdk.json). AWS envia un correo de
+        # confirmacion que hay que aceptar una vez.
+        alarm_email = self.node.try_get_context("alarm_email")
+        if alarm_email:
+            alarm_topic.add_subscription(subs.EmailSubscription(alarm_email))
         error_alarm.add_alarm_action(cloudwatch_actions.SnsAction(alarm_topic))
         error_alarm.add_ok_action(cloudwatch_actions.SnsAction(alarm_topic))
 
