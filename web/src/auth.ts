@@ -52,6 +52,26 @@ export async function getAccessToken(): Promise<string | null> {
   return tokens?.accessToken.toString() ?? null;
 }
 
+/** ID token: lo valida el autorizador del API de chat (el MCP usa el token de acceso). */
+export async function getIdToken(): Promise<string | null> {
+  const { tokens } = await auth.fetchAuthSession();
+  return tokens?.idToken?.toString() ?? null;
+}
+
+export interface AccessTokenInfo {
+  token: string;
+  /** Epoch en segundos en que vence (claim `exp`). */
+  expiresAt: number;
+}
+
+/** Token de acceso vigente (se renueva solo) y su vencimiento, para el dialogo de conexion MCP. */
+export async function getAccessTokenInfo(): Promise<AccessTokenInfo | null> {
+  const { tokens } = await auth.fetchAuthSession();
+  if (!tokens) return null;
+  const exp = tokens.accessToken.payload["exp"];
+  return { token: tokens.accessToken.toString(), expiresAt: typeof exp === "number" ? exp : 0 };
+}
+
 export async function signOut(): Promise<void> {
   await auth.signOut().catch(() => undefined);
 }

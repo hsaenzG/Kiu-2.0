@@ -43,11 +43,13 @@ _PROXY_TIMEOUT_SECONDS = 29
 _SESSION_IDLE_TIMEOUT = cdk.Duration.minutes(15)
 _SESSION_MAX_LIFETIME = cdk.Duration.hours(2)
 
-_MODEL_IDS = (
-    "amazon.nova-lite-v1:0",
-    "amazon.nova-pro-v1:0",
-    "anthropic.claude-haiku-4-5-20251001-v1:0",
-)
+# Busqueda web (ADR-018): Nova Web Grounding solo funciona con perfiles de inferencia de EE. UU.
+_WEB_SEARCH_MODEL_ID = "us.amazon.nova-2-lite-v1:0"
+_WEB_SEARCH_FOUNDATION_MODEL = "amazon.nova-2-lite-v1:0"
+
+# Modelo del agente (ADR-019): Amazon Ergo por perfil de inferencia de EE. UU.
+_MODEL_ID = "us.amazon.ergo-1.0"
+_FOUNDATION_MODEL = "amazon.ergo-1.0"
 
 
 def _package_dir(env_var: str, default: str, make_target: str) -> str:
@@ -99,21 +101,46 @@ class AgentStack(cdk.Stack):
                 max_lifetime=_SESSION_MAX_LIFETIME,
             ),
             environment_variables={
-                "KIU_MODEL_ID": "amazon.nova-lite-v1:0",
+                "KIU_MODEL_ID": _MODEL_ID,
+                "KIU_WEB_SEARCH_MODEL_ID": _WEB_SEARCH_MODEL_ID,
                 "LOG_LEVEL": "INFO",
             },
         )
 
-        # Bedrock: solo los modelos permitidos (no bedrock:*).
+        # Bedrock: solo Ergo (perfil de inferencia + modelo base en us-*), no bedrock:*.
         self.runtime.add_to_role_policy(
             iam.PolicyStatement(
                 sid="BedrockInvoke",
                 effect=iam.Effect.ALLOW,
                 actions=["bedrock:InvokeModel", "bedrock:InvokeModelWithResponseStream"],
                 resources=[
-                    f"arn:{self.partition}:bedrock:{self.region}::foundation-model/{model_id}"
-                    for model_id in _MODEL_IDS
+                    f"arn:{self.partition}:bedrock:{self.region}:{self.account}:inference-profile/{_MODEL_ID}",
+                    f"arn:{self.partition}:bedrock:us-*::foundation-model/{_FOUNDATION_MODEL}",
                 ],
+            )
+        )
+
+        # Busqueda web con Nova Web Grounding (herramienta kiu_web_search, solo en el chat).
+        # El perfil de inferencia US enruta entre regiones de EE. UU., por eso el modelo base
+        # se permite en us-*; InvokeTool autoriza unicamente la herramienta nova_grounding.
+        self.runtime.add_to_role_policy(
+            iam.PolicyStatement(
+                sid="WebSearchModel",
+                effect=iam.Effect.ALLOW,
+                actions=["bedrock:InvokeModel"],
+                resources=[
+                    f"arn:{self.partition}:bedrock:{self.region}:{self.account}"
+                    f":inference-profile/{_WEB_SEARCH_MODEL_ID}",
+                    f"arn:{self.partition}:bedrock:us-*::foundation-model/{_WEB_SEARCH_FOUNDATION_MODEL}",
+                ],
+            )
+        )
+        self.runtime.add_to_role_policy(
+            iam.PolicyStatement(
+                sid="WebSearchSystemTool",
+                effect=iam.Effect.ALLOW,
+                actions=["bedrock:InvokeTool"],
+                resources=[f"arn:{self.partition}:bedrock::{self.account}:system-tool/amazon.nova_grounding"],
             )
         )
 

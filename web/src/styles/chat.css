@@ -316,3 +316,120 @@ input:focus {
   font-size: 0.8rem;
   color: var(--text-muted);
 }
+
+/* Barra superior del chat + dialogo MCP */
+.chat-toolbar {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  padding: 0.6rem 1.25rem 0;
+}
+.toolbar-btn {
+  font: inherit;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--accent-text);
+  background: transparent;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 0.35rem 0.9rem;
+  cursor: pointer;
+}
+.toolbar-btn:hover:not(:disabled) {
+  border-color: var(--accent-text);
+}
+.toolbar-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.mcp-dialog {
+  width: min(560px, calc(100vw - 2rem));
+  max-height: calc(100dvh - 2rem);
+  margin: auto;
+  padding: 0;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 1rem;
+}
+.mcp-dialog::backdrop {
+  background: rgb(0 0 0 / 0.55);
+}
+.mcp-dialog__body {
+  display: grid;
+  gap: 1rem;
+  padding: 1.5rem;
+}
+.mcp-dialog .steps li {
+  display: grid;
+  gap: 0.5rem;
+}
+.mcp-dialog__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem;
+}
+.mcp-dialog__value {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-size: 0.8rem;
+}
+.mcp-dialog__actions {
+  display: flex;
+  justify-content: flex-end;
+}
+
+/* Respuesta en streaming */
+.md-heading {
+  margin-top: 0.4rem;
+}
+.bubble ol {
+  margin: 0 0 0.6rem;
+  padding-left: 1.4rem;
+  list-style: decimal;
+}
+.bubble pre {
+  margin: 0 0 0.6rem;
+  padding: 0.75rem 0.9rem;
+  overflow-x: auto;
+  background: var(--border);
+  border-radius: 0.5rem;
+  font-size: 0.85rem;
+}
+.bubble pre code {
+  padding: 0;
+  background: none;
+}
+.tool-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.85rem;
+  color: var(--text-muted);
+}
+.caret::after {
+  content: "";
+  display: inline-block;
+  width: 0.5ch;
+  height: 1em;
+  margin-left: 2px;
+  vertical-align: text-bottom;
+  background: currentColor;
+  opacity: 0.6;
+  animation: caret-blink 1s steps(2, start) infinite;
+}
+@keyframes caret-blink {
+  to {
+    visibility: hidden;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .caret::after {
+    animation: none;
+  }
+}
+.composer .stop {
+  white-space: nowrap;
+}

@@ -16,7 +16,8 @@
     "web_origins": [
       "https://preview-3hhu--kiu-web.amplify.app",
       "https://kiu-web.amplify.app",
-      "https://www.kiu-ai.com"
+      "https://www.kiu-ai.com",
+      "https://kiu-ai.com"
     ],
     "@aws-cdk/aws-lambda:recognizeLayerVersion": true,
     "@aws-cdk/core:checkSecretUsage": true,

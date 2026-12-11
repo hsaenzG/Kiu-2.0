@@ -1,5 +1,5 @@
 .PHONY: install install-dev lint typecheck test test-unit test-contract \
-        build-runtime build-proxy build synth ci all clean
+        build-runtime build-proxy build-stream build synth ci all clean
 
 PYTHON       := python3
 PIP          := pip3
@@ -41,6 +41,11 @@ build-runtime:
 	@chmod -R a+rX $(RUNTIME_PKG)
 	@echo "==> Runtime listo: $$(du -sh $(RUNTIME_PKG) | cut -f1)"
 
+# build-stream: bundle esbuild de la Lambda Node con streaming (services/chat-stream).
+build-stream:
+	@cd services/chat-stream && npm ci --silent && npm test --silent && npm run build --silent
+	@echo "==> Lambda de streaming lista: services/chat-stream/dist"
+
 # ---------------------------------------------------------------------------
 # build-proxy: paquete ligero de la Lambda proxy (sin Strands).
 # Incluye boto3 reciente porque el cliente bedrock-agentcore no viene en todos
@@ -65,7 +70,7 @@ build-proxy:
 	@find $(PROXY_PKG) -name __pycache__ -prune -exec rm -rf {} +
 	@echo "==> Proxy listo: $$(du -sh $(PROXY_PKG) | cut -f1)"
 
-build: build-runtime build-proxy
+build: build-runtime build-proxy build-stream
 
 lint:
 	ruff check src tests infra runtime

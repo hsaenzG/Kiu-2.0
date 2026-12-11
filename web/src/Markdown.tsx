@@ -30,33 +30,65 @@ function inline(text: string): ReactNode[] {
   });
 }
 
+/**
+ * Soporta parrafos, listas (- / 1.), encabezados (#..###) y bloques de codigo con ```.
+ * Un bloque de codigo sin cerrar (respuesta en streaming) se muestra como codigo igualmente.
+ */
 export function Markdown({ text }: { text: string }) {
   const blocks: ReactNode[] = [];
-  let list: string[] = [];
-
-  const flush = () => {
-    if (list.length) {
-      const items = list;
-      blocks.push(
-        <ul key={`ul-${blocks.length}`}>
-          {items.map((li, i) => (
-            <li key={i}>{inline(li)}</li>
-          ))}
-        </ul>,
-      );
-      list = [];
-    }
+  let list: { ordered: boolean; items: string[] } | null = null;
+  let code: string[] | null = null;
+  const flushList = () => {
+    if (!list) return;
+    const { ordered, items } = list;
+    const children = items.map((li, i) => <li key={i}>{inline(li)}</li>);
+    blocks.push(ordered ? <ol key={`l-${blocks.length}`}>{children}</ol> : <ul key={`l-${blocks.length}`}>{children}</ul>);
+    list = null;
   };
-
+  const flushCode = () => {
+    if (!code) return;
+    blocks.push(
+      <pre key={`c-${blocks.length}`} tabIndex={0}>
+        <code>{code.join("\n")}</code>
+      </pre>,
+    );
+    code = null;
+  };
   for (const line of text.split("\n")) {
-    const item = /^\s*[-*]\s+(.*)$/.exec(line);
-    if (item) {
-      list.push(item[1] ?? "");
+    if (/^\s*```/.test(line)) {
+      if (code) flushCode();
+      else {
+        flushList();
+        code = [];
+      }
       continue;
     }
-    flush();
+    if (code) {
+      code.push(line);
+      continue;
+    }
+    const heading = /^(#{1,3})\s+(.*)$/.exec(line);
+    if (heading) {
+      flushList();
+      blocks.push(
+        <p key={`h-${blocks.length}`} className="md-heading">
+          <strong>{inline(heading[2] ?? "")}</strong>
+        </p>,
+      );
+      continue;
+    }
+    const item = /^\s*(?:([-*])|(\d+)[.)])\s+(.*)$/.exec(line);
+    if (item) {
+      const ordered = item[2] !== undefined;
+      if (list && list.ordered !== ordered) flushList();
+      list ??= { ordered, items: [] };
+      list.items.push(item[3] ?? "");
+      continue;
+    }
+    flushList();
     if (line.trim()) blocks.push(<p key={`p-${blocks.length}`}>{inline(line)}</p>);
   }
-  flush();
+  flushList();
+  flushCode();
   return <>{blocks}</>;
 }

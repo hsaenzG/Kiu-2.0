@@ -10,6 +10,7 @@ Stacks:
   KiuAgent          — AgentCore Runtime (agente, microVM por sesion) + Lambda proxy + DLQ + alarmas
   KiuAuth           — Cognito User Pool + HTTP API Gateway con JWT authorizer
   KiuMcp            — Servidor MCP en AgentCore Runtime (JWT de Cognito)
+  KiuStream         — API REST + Lambda Node con response streaming (SSE)
 """
 
 import aws_cdk as cdk
@@ -18,6 +19,7 @@ from stacks.auth_stack import AuthStack
 from stacks.mcp_stack import McpStack
 from stacks.observability_stack import ObservabilityStack
 from stacks.storage_stack import StorageStack
+from stacks.stream_stack import StreamStack
 
 app = cdk.App()
 
@@ -50,11 +52,21 @@ mcp = McpStack(
     env=env,
 )
 
+stream = StreamStack(
+    app,
+    "KiuStream",
+    user_pool=auth.user_pool,
+    sessions_table=storage.sessions_table,
+    runtime=agent.runtime,
+    env=env,
+)
 # Dependencias explicitas de despliegue.
 agent.add_stack_dependency(obs)
 agent.add_stack_dependency(storage)
 auth.add_stack_dependency(agent)
 mcp.add_stack_dependency(auth)
+stream.add_stack_dependency(auth)
+stream.add_stack_dependency(agent)
 
 # Tags globales para cost allocation (COST-1).
 # Estos tags aparecen en todos los recursos de todos los stacks.

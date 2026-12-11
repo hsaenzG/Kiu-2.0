@@ -1,11 +1,32 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { ApiError, askKiu } from "./api";
+import { ApiError, askKiuStream } from "./api";
+import { McpConnect } from "./components/McpConnect";
 import { Markdown } from "./Markdown";
+import { visibleText } from "./sse";
 
 interface Msg {
+  id: number;
   role: "user" | "kiu" | "error";
+  /** Texto crudo tal como llega del servidor; se filtra con visibleText al renderizar. */
   text: string;
+  streaming?: boolean;
 }
+
+const TOOL_LABELS: Record<string, string> = {
+  kiu_web_search: "Buscando en la web…",
+};
+const toolLabel = (name: string) => TOOL_LABELS[name] ?? "Consultando herramientas…";
+
+const AVATAR = (
+  <img
+    className="avatar"
+    src="/assets/brand/kiu-avatar-compact-72.webp"
+    srcSet="/assets/brand/kiu-avatar-compact-72.webp 1x, /assets/brand/kiu-avatar-compact-144.webp 2x"
+    alt=""
+    width="36"
+    height="36"
+  />
+);
 
 const SUGGESTIONS = [
   "Compara Lambda en AWS, Google Cloud y Azure",
@@ -18,29 +39,79 @@ export function Chat({ onExpired }: { onExpired: () => void }) {
   const [messages, setMessages] = useState<Msg[]>([]);
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
+  const [tool, setTool] = useState<string | null>(null);
   const [sessionId] = useState(() => crypto.randomUUID());
   const endRef = useRef<HTMLDivElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
+  const stickRef = useRef(true);
+  const abortRef = useRef<AbortController | null>(null);
+  const nextId = useRef(1);
 
+  // Sigue el final solo si el usuario no se alejo hacia arriba para leer.
   useEffect(() => {
-    endRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
-  }, [messages, busy]);
+    if (stickRef.current) endRef.current?.scrollIntoView({ behavior: "auto", block: "end" });
+  }, [messages, tool]);
+
+  useEffect(() => () => abortRef.current?.abort(), []);
+
+  const onScroll = () => {
+    const el = listRef.current;
+    if (el) stickRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
+  };
+
+  const patch = (id: number, fn: (m: Msg) => Msg) =>
+    setMessages((all) => all.map((m) => (m.id === id ? fn(m) : m)));
 
   const send = async (raw: string) => {
     const text = raw.trim();
     if (!text || busy) return;
-    setMessages((m) => [...m, { role: "user", text }]);
+    const kiuId = nextId.current + 1;
+    setMessages((m) => [
+      ...m,
+      { id: nextId.current, role: "user", text },
+      { id: kiuId, role: "kiu", text: "", streaming: true },
+    ]);
+    nextId.current += 2;
     setInput("");
     setBusy(true);
+    setTool(null);
+    stickRef.current = true;
+    const controller = new AbortController();
+    abortRef.current = controller;
     try {
-      const answer = await askKiu(text, sessionId);
-      setMessages((m) => [...m, { role: "kiu", text: answer }]);
+      await askKiuStream(
+        text,
+        sessionId,
+        {
+          onDelta: (chunk) => {
+            setTool(null);
+            patch(kiuId, (m) => ({ ...m, text: m.text + chunk }));
+          },
+          onTool: (name) => setTool(name),
+        },
+        controller.signal,
+      );
+      patch(kiuId, (m) => ({ ...m, streaming: false }));
     } catch (err) {
+      const stopped = controller.signal.aborted;
+      // Quita la burbuja de Kiu si no alcanzo a escribir nada visible.
+      setMessages((all) =>
+        all.flatMap((m) => {
+          if (m.id !== kiuId) return [m];
+          return visibleText(m.text) ? [{ ...m, streaming: false }] : [];
+        }),
+      );
+      if (stopped) return;
       if (err instanceof ApiError && err.status === 401) return onExpired();
-      setMessages((m) => [...m, { role: "error", text: (err as Error).message }]);
+      setMessages((m) => [...m, { id: nextId.current++, role: "error", text: (err as Error).message }]);
     } finally {
+      abortRef.current = null;
+      setTool(null);
       setBusy(false);
     }
   };
+
+  const stop = () => abortRef.current?.abort();
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
@@ -49,7 +120,13 @@ export function Chat({ onExpired }: { onExpired: () => void }) {
 
   return (
     <section className="chat" aria-label="Conversación con Kiu">
-      <div className="messages" aria-live="polite">
+      <div className="chat-toolbar">
+        <McpConnect />
+      </div>
+      <p className="ssr-only" role="status">
+        {busy ? "Kiu está respondiendo" : ""}
+      </p>
+      <div className="messages" ref={listRef} onScroll={onScroll}>
         {messages.length === 0 && (
           <div className="welcome">
             <img
@@ -73,37 +150,35 @@ export function Chat({ onExpired }: { onExpired: () => void }) {
           </div>
         )}
 
-        {messages.map((m, i) => (
-          <div key={i} className={`msg ${m.role}`}>
-            {m.role === "kiu" && <img
-                className="avatar"
-                src="/assets/brand/kiu-avatar-compact-72.webp"
-                srcSet="/assets/brand/kiu-avatar-compact-72.webp 1x, /assets/brand/kiu-avatar-compact-144.webp 2x"
-                alt=""
-                width="36"
-                height="36"
-              />}
-            <div className="bubble">{m.role === "kiu" ? <Markdown text={m.text} /> : <p>{m.text}</p>}</div>
-          </div>
-        ))}
-
-        {busy && (
-          <div className="msg kiu">
-            <img
-                className="avatar"
-                src="/assets/brand/kiu-avatar-compact-72.webp"
-                srcSet="/assets/brand/kiu-avatar-compact-72.webp 1x, /assets/brand/kiu-avatar-compact-144.webp 2x"
-                alt=""
-                width="36"
-                height="36"
-              />
-            <div className="bubble typing" aria-label="Kiu está escribiendo">
-              <span />
-              <span />
-              <span />
+        {messages.map((m) => {
+          const shown = m.role === "kiu" ? visibleText(m.text) : m.text;
+          return (
+            <div key={m.id} className={`msg ${m.role}`}>
+              {m.role === "kiu" && AVATAR}
+              <div className={`bubble${m.streaming && !shown && !tool ? " typing" : ""}`}>
+                {m.role !== "kiu" ? (
+                  <p>{m.text}</p>
+                ) : shown ? (
+                  <div className={m.streaming ? "caret" : undefined}>
+                    <Markdown text={shown} />
+                  </div>
+                ) : m.streaming ? (
+                  tool ? (
+                    <span className="tool-status" role="status">
+                      {toolLabel(tool)}
+                    </span>
+                  ) : (
+                    <>
+                      <span />
+                      <span />
+                      <span />
+                    </>
+                  )
+                ) : null}
+              </div>
             </div>
-          </div>
-        )}
+          );
+        })}
         <div ref={endRef} />
       </div>
 
@@ -112,20 +187,34 @@ export function Chat({ onExpired }: { onExpired: () => void }) {
           value={input}
           onChange={(e) => setInput(e.target.value)}
           placeholder="Pregúntale algo a Kiu…"
-          maxLength={512}
+          maxLength={2000}
           aria-label="Tu pregunta"
           disabled={busy}
         />
-        <button
-          data-component="button"
-          data-variant="primary"
-          data-round="full"
-          data-size="medium"
-          type="submit"
-          disabled={busy || !input.trim()}
-        >
-          Enviar
-        </button>
+        {busy ? (
+          <button
+            data-component="button"
+            data-variant="outline"
+            data-round="full"
+            data-size="medium"
+            type="button"
+            className="stop"
+            onClick={stop}
+          >
+            Detener
+          </button>
+        ) : (
+          <button
+            data-component="button"
+            data-variant="primary"
+            data-round="full"
+            data-size="medium"
+            type="submit"
+            disabled={!input.trim()}
+          >
+            Enviar
+          </button>
+        )}
       </form>
       <p className="disclaimer">
         Kiu es una guía educativa. Verifica siempre en la documentación oficial antes de llevar algo a producción.

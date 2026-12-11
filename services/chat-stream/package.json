@@ -1,0 +1,19 @@
+{
+  "name": "kiu-chat-stream",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Lambda con response streaming: API Gateway REST -> AgentCore Runtime (SSE).",
+  "scripts": {
+    "build": "esbuild src/index.mjs --bundle --platform=node --target=node22 --format=esm --outfile=dist/index.mjs --minify --banner:js=\"import{createRequire}from'module';const require=createRequire(import.meta.url);\"",
+    "test": "node --test \"test/*.test.mjs\""
+  },
+  "dependencies": {
+    "@aws-sdk/client-bedrock-agentcore": "^3.1000.0",
+    "@aws-sdk/client-dynamodb": "^3.1000.0",
+    "@aws-sdk/lib-dynamodb": "^3.1000.0"
+  },
+  "devDependencies": {
+    "esbuild": "^0.25.0"
+  }
+}

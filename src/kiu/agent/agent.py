@@ -23,9 +23,15 @@ from kiu.mcp_server.tools.web_search import kiu_web_search
 logger = logging.getLogger(__name__)
 
 
+# Amazon Ergo 1.0 (ADR-019): modelo de razonamiento orientado a ingenieria de software y trabajo
+# agentico. Solo se invoca por perfil de inferencia. NO acepta el parametro `temperature`:
+# no lo configures en BedrockModel (Bedrock responde ValidationException).
+DEFAULT_MODEL_ID = "us.amazon.ergo-1.0"
+
+
 def _default_model_id() -> str:
     """Return the Bedrock model ID from the environment or fall back to a default."""
-    return os.environ.get("KIU_MODEL_ID", "amazon.nova-lite-v1:0")
+    return os.environ.get("KIU_MODEL_ID", DEFAULT_MODEL_ID)
 
 
 def build_agent() -> Agent:
@@ -42,6 +48,9 @@ def build_agent() -> Agent:
     return Agent(
         model=model,
         system_prompt=SYSTEM_PROMPT,
+        # Sin handler de consola: el predeterminado imprime cada respuesta y AgentCore la copia a
+        # CloudWatch Logs, donde puede haber datos personales.
+        callback_handler=None,
         tools=[
             kiu_search_knowledge,
             kiu_get_architecture,
