@@ -40,7 +40,7 @@ _TABLE_NAME = os.environ.get("KIU_SESSIONS_TABLE", "kiu-sessions")
 
 def _get_table() -> Table:
     dynamodb = boto3.resource("dynamodb")
-    return dynamodb.Table(_TABLE_NAME)  # type: ignore[return-value]
+    return dynamodb.Table(_TABLE_NAME)
 
 
 def load_or_create(session_id: str, user_id: str, plan: Plan) -> Session:
@@ -66,12 +66,12 @@ def load_or_create(session_id: str, user_id: str, plan: Plan) -> Session:
     item = response.get("Item")
     if item:
         return Session(
-            session_id=item["session_id"],
-            user_id=item["user_id"],
-            plan=Plan(item.get("plan", plan.value)),
-            queries_used=int(item.get("queries_used", 0)),
+            session_id=str(item["session_id"]),
+            user_id=str(item["user_id"]),
+            plan=Plan(str(item.get("plan", plan.value))),
+            queries_used=int(str(item.get("queries_used", 0))),
             created_at=datetime.fromisoformat(
-                item.get("created_at", datetime.now(UTC).isoformat())
+                str(item.get("created_at", datetime.now(UTC).isoformat()))
             ),
         )
 
@@ -108,7 +108,7 @@ def increment_and_persist(session: Session) -> Session:
             },
             ReturnValues="UPDATED_NEW",
         )
-        new_count = int(response["Attributes"].get("queries_used", session.queries_used + 1))
+        new_count = int(str(response["Attributes"].get("queries_used", session.queries_used + 1)))
         return session.model_copy(update={"queries_used": new_count})
 
     except ClientError:

@@ -37,6 +37,8 @@
 
 .gate__intro img {
   width: min(200px, 44vw);
+  height: auto;
+  aspect-ratio: 1 / 1;
   filter: drop-shadow(0 12px 24px rgba(0, 166, 166, 0.22));
 }
 

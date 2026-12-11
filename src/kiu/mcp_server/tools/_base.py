@@ -66,7 +66,7 @@ def timed(func):  # type: ignore[no-untyped-def]
             return raw  # if parsing fails, return the original string unchanged
 
     # Preserve the original function's metadata so @tool can read the docstring/signature.
-    wrapper.__name__ = func.__name__  # type: ignore[attr-defined]
-    wrapper.__doc__ = func.__doc__  # type: ignore[attr-defined]
-    wrapper.__annotations__ = func.__annotations__  # type: ignore[attr-defined]
+    wrapper.__name__ = func.__name__
+    wrapper.__doc__ = func.__doc__
+    wrapper.__annotations__ = func.__annotations__
     return wrapper

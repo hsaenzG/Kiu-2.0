@@ -608,6 +608,9 @@ section[id] {
 
 .cta img {
   width: min(200px, 30vw);
+  /* El atributo height="256" no puede estirar la imagen cuando el ancho se reduce por CSS. */
+  height: auto;
+  aspect-ratio: 1 / 1;
 }
 
 .cta > div {

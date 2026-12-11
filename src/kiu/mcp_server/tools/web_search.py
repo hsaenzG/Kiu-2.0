@@ -23,7 +23,7 @@ import boto3
 from botocore.config import Config
 from botocore.exceptions import BotoCoreError, ClientError, ReadTimeoutError
 from pydantic import BaseModel, Field, StringConstraints
-from strands import tool  # type: ignore[import-untyped]
+from strands import tool
 
 from kiu.domain.models.tool_result import SourceRef, ToolResult, ToolStatus
 from kiu.mcp_server.tools._base import new_correlation_id, sanitize

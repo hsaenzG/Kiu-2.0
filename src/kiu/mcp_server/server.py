@@ -6,7 +6,7 @@ Remoto:         AgentCore Runtime con protocolo MCP (ver `runtime/mcp_main.py`, 
 
 from __future__ import annotations
 
-from mcp.server.mcpserver import MCPServer  # type: ignore[import-untyped]
+from mcp.server.mcpserver import MCPServer
 from starlette.requests import Request
 from starlette.responses import JSONResponse
 
@@ -31,7 +31,7 @@ mcp.add_tool(kiu_validate_plan)
 mcp.add_tool(kiu_list_sources)
 
 
-@mcp.custom_route("/ping", methods=["GET"])
+@mcp.custom_route("/ping", methods=["GET"])  # type: ignore[untyped-decorator]
 async def ping(request: Request) -> JSONResponse:
     """Health check que AgentCore Runtime consulta en modo MCP."""
     return JSONResponse({"status": "Healthy"})

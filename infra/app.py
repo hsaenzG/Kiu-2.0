@@ -11,11 +11,13 @@ Stacks:
   KiuAuth           — Cognito User Pool + HTTP API Gateway con JWT authorizer
   KiuMcp            — Servidor MCP en AgentCore Runtime (JWT de Cognito)
   KiuStream         — API REST + Lambda Node con response streaming (SSE)
+  KiuBudget         — Presupuesto mensual de la cuenta con alertas por correo
 """
 
 import aws_cdk as cdk
 from stacks.agent_stack import AgentStack
 from stacks.auth_stack import AuthStack
+from stacks.budget_stack import BudgetStack
 from stacks.mcp_stack import McpStack
 from stacks.observability_stack import ObservabilityStack
 from stacks.storage_stack import StorageStack
@@ -60,6 +62,7 @@ stream = StreamStack(
     runtime=agent.runtime,
     env=env,
 )
+BudgetStack(app, "KiuBudget", env=env)
 # Dependencias explicitas de despliegue.
 agent.add_stack_dependency(obs)
 agent.add_stack_dependency(storage)

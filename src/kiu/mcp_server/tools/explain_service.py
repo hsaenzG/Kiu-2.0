@@ -6,10 +6,10 @@ Compares cloud concepts using registered sources.
 from __future__ import annotations
 
 import logging
-from typing import Annotated
+from typing import Annotated, Any
 
 from pydantic import BaseModel, Field, StringConstraints, field_validator
-from strands import tool  # type: ignore[import-untyped]
+from strands import tool
 
 from kiu.domain.models.tool_result import SourceRef, ToolResult, ToolStatus
 from kiu.mcp_server.tools._base import new_correlation_id, sanitize
@@ -104,7 +104,7 @@ def kiu_explain_service(service_name: str, providers: list[str] | None = None) -
 # ---------------------------------------------------------------------------
 # Static catalog — Phase 3 replaces this with live MCP connector calls.
 # ---------------------------------------------------------------------------
-_SERVICE_CATALOG: dict[str, dict[str, dict]] = {
+_SERVICE_CATALOG: dict[str, dict[str, dict[str, Any]]] = {
     "aws": {
         "lambda": {
             "canonical_name": "AWS Lambda",

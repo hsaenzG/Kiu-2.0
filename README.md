@@ -103,6 +103,28 @@ tests/            # unit, contract y evals
 | `kiu_validate_plan` | Revisa un plan de infra contra reglas de seguridad y costo | sí | sí |
 | `kiu_list_sources` | Proveedores registrados con versión y fecha | sí | sí |
 | `kiu_web_search` | Búsqueda web con Nova Web Grounding | sí | no |
+| `kiu_docs_search` | Busca en la documentación oficial de AWS, Google Cloud o Azure | sí | no |
+| `kiu_docs_read` | Lee una página de documentación devuelta por la búsqueda | sí | no |
+
+## Documentación oficial por proveedor (MCP)
+
+El agente del chat consulta los servidores MCP de documentación de cada nube. Son de solo lectura y no dan acceso a recursos de ninguna cuenta. Kiu no expone los servidores completos al modelo: los envuelve en dos herramientas con proveedor y URLs permitidos, tamaño acotado y salida saneada (ADR-021).
+
+| Proveedor | Servidor MCP | Autenticación |
+|---|---|---|
+| AWS | `https://knowledge-mcp.global.api.aws` | ninguna |
+| Azure | `https://learn.microsoft.com/api/mcp` (Microsoft Learn) | ninguna |
+| Google Cloud | `https://developerknowledge.googleapis.com/mcp` | API key en Secrets Manager |
+
+Para activar Google Cloud: habilita la Developer Knowledge API en un proyecto de Google Cloud, crea una API key restringida a esa API y guárdala (sin dejarla en el historial del shell):
+
+```bash
+aws secretsmanager put-secret-value \
+  --secret-id kiu/google-developer-knowledge-api-key \
+  --secret-string file://google-key.json   # {"api_key": "..."}
+```
+
+El agente relee la key cada 5 minutos, así que no hace falta redesplegar. Sin key, Kiu responde con AWS y Azure y avisa que no pudo verificar Google Cloud.
 
 ## Conectar un cliente MCP
 
@@ -134,6 +156,7 @@ aws amplifygen3 deploy -e production
 |---|---|
 | `KIU_MODEL_ID` | Modelo del agente (default `us.amazon.ergo-1.0`) |
 | `KIU_WEB_SEARCH_MODEL_ID` | Modelo para la búsqueda web (Nova 2 Lite, perfil US) |
+| `KIU_GOOGLE_DOCS_SECRET_ARN` | Secreto con la API key de Google Developer Knowledge (inyectado por CDK) |
 | `KIU_SESSIONS_TABLE` | Tabla DynamoDB (inyectada por CDK) |
 | `KIU_AGENT_RUNTIME_ARN` | ARN del Runtime del agente (inyectado por CDK) |
 | `KIU_FREE_QUERY_LIMIT` | Límite del plan free (sale del modelo de dominio) |
@@ -147,5 +170,5 @@ Ver el vault de Obsidian: `Projects/Kiu-2.0/Decisions.md` (ADR-001 a ADR-020).
 
 ## Roadmap
 
-- **Hecho:** agente en AgentCore Runtime, auth con Cognito, MCP remoto, sitio con streaming, Ergo, búsqueda web, alcance restringido.
-- **Siguiente:** conectores MCP en vivo de los proveedores (AWS, Google Cloud, Microsoft Learn), plan Pro y billing, Gateway multicloud con auth inbound/outbound.
+- **Hecho:** agente en AgentCore Runtime, auth con Cognito, MCP remoto, sitio con streaming, Ergo, búsqueda web, alcance restringido, documentación oficial de AWS, Google Cloud y Azure vía MCP (ADR-021).
+- **Siguiente:** búsqueda de recursos en vivo (solo lectura), plan Pro y billing, Gateway multicloud con auth inbound/outbound.

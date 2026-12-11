@@ -9,7 +9,7 @@ import logging
 from typing import Annotated
 
 from pydantic import BaseModel, Field, StringConstraints
-from strands import tool  # type: ignore[import-untyped]
+from strands import tool
 
 from kiu.domain.models.tool_result import ToolResult, ToolStatus
 from kiu.mcp_server.tools._base import new_correlation_id
