@@ -1,0 +1,32 @@
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+.venv/
+venv/
+dist/
+build/
+*.egg-info/
+.mypy_cache/
+.ruff_cache/
+.pytest_cache/
+htmlcov/
+.coverage
+
+# CDK
+infra/cdk.out/
+infra/.cdk.staging/
+
+# Secrets — never commit
+.env
+.env.*
+*.pem
+*.key
+
+# OS
+.DS_Store
+
+# IDE
+.idea/
+.vscode/
+*.swp
