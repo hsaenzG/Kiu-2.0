@@ -16,6 +16,7 @@ from kiu.mcp_server.tools.get_architecture import kiu_get_architecture
 from kiu.mcp_server.tools.list_sources import kiu_list_sources
 from kiu.mcp_server.tools.search_knowledge import kiu_search_knowledge
 from kiu.mcp_server.tools.validate_plan import kiu_validate_plan
+from kiu.mcp_server.tools.web_search import kiu_web_search
 
 
 def _assert_valid_tool_result(raw: str) -> dict:
@@ -87,3 +88,11 @@ def test_list_sources_contract():
     data = _assert_valid_tool_result(kiu_list_sources())
     assert data["status"] == "ok"
     assert isinstance(data["data"]["sources"], list)
+
+
+# ---- kiu_web_search ---------------------------------------------------------
+@pytest.mark.parametrize("query", ["", "x", "y" * 301])
+def test_web_search_validates_before_any_provider_call(query: str):
+    """Los argumentos invalidos se rechazan antes de llegar a Bedrock (sin red ni costo)."""
+    data = _assert_valid_tool_result(kiu_web_search(query))
+    assert data["status"] == "validation_error"

@@ -22,9 +22,21 @@ from aws_cdk.aws_apigatewayv2_authorizers import HttpUserPoolAuthorizer
 from aws_cdk.aws_apigatewayv2_integrations import HttpLambdaIntegration
 from constructs import Construct
 
+_DEV_ORIGINS = ["http://localhost:5173", "http://localhost:3000"]
+
 
 class AuthStack(cdk.Stack):
     """Cognito User Pool + HTTP API Gateway con JWT authorizer para Kiu."""
+
+    def _web_origins(self) -> list[str]:
+        """Origenes permitidos por CORS: desarrollo local + sitios de Amplify.
+
+        Los origenes del sitio se leen del contexto CDK `web_origins` (infra/cdk.json).
+        """
+        extra = self.node.try_get_context("web_origins") or []
+        if isinstance(extra, str):
+            extra = [o.strip() for o in extra.split(",") if o.strip()]
+        return [*_DEV_ORIGINS, *extra]
 
     def __init__(
         self,
@@ -134,7 +146,7 @@ class AuthStack(cdk.Stack):
             api_name="kiu-api",
             description="API HTTP de Kiu con JWT authorizer de Cognito.",
             cors_preflight=apigwv2.CorsPreflightOptions(
-                allow_origins=["http://localhost:3000"],
+                allow_origins=self._web_origins(),
                 allow_methods=[apigwv2.CorsHttpMethod.POST, apigwv2.CorsHttpMethod.OPTIONS],
                 allow_headers=["Content-Type", "Authorization"],
                 max_age=cdk.Duration.hours(1),

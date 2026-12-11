@@ -1,0 +1,112 @@
+/* Utilidades: tipografia, contenedor y botones (sobre los tokens de theme.css) */
+.text-gradient {
+  background: linear-gradient(90deg, var(--accent-text), var(--accent-text-2));
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+.heading-2 {
+  color: var(--text);
+  font-size: clamp(2rem, 4vw + 1rem, 3rem);
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1.05;
+  margin-block: var(--space-4);
+}
+
+.heading-4 {
+  font-size: 20px;
+  line-height: 1.2;
+  font-weight: 600;
+}
+
+.paragraph {
+  color: var(--text);
+  font-size: 1.15rem;
+  line-height: 1.45;
+  letter-spacing: -0.01em;
+}
+
+.container {
+  max-width: var(--container-max);
+  margin-inline: auto;
+  width: 80vw;
+}
+
+@media (max-width: 768px) {
+  .container {
+    width: 88vw;
+  }
+}
+
+.ssr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* Botones (atributos data-*, como en el frontend original) */
+[data-component="button"] {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  font-family: var(--font-sans);
+  transition:
+    transform 0.12s ease,
+    opacity 0.12s ease;
+}
+
+[data-component="button"]:hover:not(:disabled) {
+  transform: translateY(-1px);
+}
+
+[data-component="button"]:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+[data-component="button"][data-size="small"] {
+  font-size: 12px;
+  font-weight: 600;
+  padding: 0.5rem 0.85rem;
+}
+
+[data-component="button"][data-size="medium"] {
+  padding: 0.8rem 1.25rem;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.3px;
+  text-transform: uppercase;
+}
+
+[data-component="button"][data-variant="primary"] {
+  background-color: var(--primary);
+  color: var(--on-primary);
+}
+
+[data-component="button"][data-variant="outline"] {
+  background-color: transparent;
+  color: var(--accent-text);
+  border: 1.5px solid var(--accent-text);
+}
+
+[data-component="button"][data-variant="secondary"] {
+  background-color: var(--surface-2);
+  color: var(--text);
+}
+
+[data-component="button"][data-round="full"] {
+  border-radius: 999px;
+}
+
+[data-component="button"][data-fluid="full"] {
+  width: 100%;
+}

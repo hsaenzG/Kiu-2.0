@@ -7,13 +7,15 @@ Correr: cd infra && cdk synth --all
 Stacks:
   KiuObservability  — CloudWatch log group + metric filters
   KiuStorage        — DynamoDB sessions table + S3 artefacts bucket
-  KiuAgent          — Lambda + SQS DLQ + CloudWatch alarms
+  KiuAgent          — AgentCore Runtime (agente, microVM por sesion) + Lambda proxy + DLQ + alarmas
   KiuAuth           — Cognito User Pool + HTTP API Gateway con JWT authorizer
+  KiuMcp            — Servidor MCP en AgentCore Runtime (JWT de Cognito)
 """
 
 import aws_cdk as cdk
 from stacks.agent_stack import AgentStack
 from stacks.auth_stack import AuthStack
+from stacks.mcp_stack import McpStack
 from stacks.observability_stack import ObservabilityStack
 from stacks.storage_stack import StorageStack
 
@@ -31,7 +33,6 @@ agent = AgentStack(
     "KiuAgent",
     log_group=obs.log_group,
     sessions_table=storage.sessions_table,
-    artefacts_bucket=storage.artefacts_bucket,
     env=env,
 )
 auth = AuthStack(
@@ -41,10 +42,19 @@ auth = AuthStack(
     env=env,
 )
 
+mcp = McpStack(
+    app,
+    "KiuMcp",
+    user_pool=auth.user_pool,
+    user_pool_client=auth.user_pool_client,
+    env=env,
+)
+
 # Dependencias explicitas de despliegue.
 agent.add_stack_dependency(obs)
 agent.add_stack_dependency(storage)
 auth.add_stack_dependency(agent)
+mcp.add_stack_dependency(auth)
 
 # Tags globales para cost allocation (COST-1).
 # Estos tags aparecen en todos los recursos de todos los stacks.

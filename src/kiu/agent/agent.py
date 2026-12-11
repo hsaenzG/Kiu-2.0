@@ -18,6 +18,7 @@ from kiu.mcp_server.tools.get_architecture import kiu_get_architecture
 from kiu.mcp_server.tools.list_sources import kiu_list_sources
 from kiu.mcp_server.tools.search_knowledge import kiu_search_knowledge
 from kiu.mcp_server.tools.validate_plan import kiu_validate_plan
+from kiu.mcp_server.tools.web_search import kiu_web_search
 
 logger = logging.getLogger(__name__)
 
@@ -47,6 +48,8 @@ def build_agent() -> Agent:
             kiu_explain_service,
             kiu_validate_plan,
             kiu_list_sources,
+            # Solo en el chat (ADR-018): tiene costo por uso y el MCP remoto no tiene cuota.
+            kiu_web_search,
         ],
     )
 

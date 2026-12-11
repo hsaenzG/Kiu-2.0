@@ -19,6 +19,7 @@ TOOL_RISK_REGISTRY: dict[str, ToolRisk] = {
     "kiu_explain_service": ToolRisk.READ,
     "kiu_validate_plan": ToolRisk.READ,
     "kiu_list_sources": ToolRisk.READ,
+    "kiu_web_search": ToolRisk.READ,
 }
 
 

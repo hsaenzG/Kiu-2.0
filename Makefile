@@ -1,11 +1,12 @@
 .PHONY: install install-dev lint typecheck test test-unit test-contract \
-        build-lambda synth ci all clean
+        build-runtime build-proxy build synth ci all clean
 
-PYTHON      := python3
-PIP         := pip3
-CDK_DIR     := infra
-LAMBDA_PKG  := build/lambda_package
-LAMBDA_ARCH := manylinux2014_aarch64
+PYTHON       := python3
+PIP          := pip3
+CDK_DIR      := infra
+RUNTIME_PKG  := build/runtime_package
+PROXY_PKG    := build/proxy_package
+PKG_ARCH     := manylinux2014_aarch64
 
 install:
 	$(PIP) install -e ".[infra]"
@@ -14,32 +15,60 @@ install-dev:
 	$(PIP) install -e ".[dev,infra]"
 
 # ---------------------------------------------------------------------------
-# build-lambda: construye el paquete Lambda de forma deterministica.
-# CI debe correr este target ANTES de `make synth`.
-# El directorio resultante es leido por AgentStack via BUILD_LAMBDA_PKG.
+# build-runtime: ZIP de AgentCore Runtime (despliegue por codigo, ARM64, <250 MB).
+# Contiene el agente Strands + dependencias. En la raiz van dos entrypoints:
+# main.py (agente, KiuAgent) y mcp_main.py (servidor MCP, KiuMcp).
 # ---------------------------------------------------------------------------
-build-lambda:
-	@echo "==> Construyendo paquete Lambda en $(LAMBDA_PKG)..."
-	@rm -rf $(LAMBDA_PKG)
-	@mkdir -p $(LAMBDA_PKG)
+build-runtime:
+	@echo "==> Construyendo paquete de Runtime en $(RUNTIME_PKG)..."
+	@rm -rf $(RUNTIME_PKG)
+	@mkdir -p $(RUNTIME_PKG)
 	$(PIP) install \
 		--quiet \
-		--target $(LAMBDA_PKG) \
-		--platform $(LAMBDA_ARCH) \
+		--target $(RUNTIME_PKG) \
+		--platform $(PKG_ARCH) \
 		--implementation cp \
 		--python-version 3.12 \
 		--only-binary=:all: \
 		"strands-agents>=1.69.0" \
-		"boto3>=1.38.0" \
-		"mcp>=1.9.0" \
+		"bedrock-agentcore>=1.30.0" \
+		"boto3>=1.44.0" \
+		"mcp>=2.0.0" \
+		"pydantic>=2.7.0"
+	@cp -r src/kiu $(RUNTIME_PKG)/kiu
+	@cp runtime/main.py runtime/mcp_main.py $(RUNTIME_PKG)/
+	@find $(RUNTIME_PKG) -name __pycache__ -prune -exec rm -rf {} +
+	@chmod -R a+rX $(RUNTIME_PKG)
+	@echo "==> Runtime listo: $$(du -sh $(RUNTIME_PKG) | cut -f1)"
+
+# ---------------------------------------------------------------------------
+# build-proxy: paquete ligero de la Lambda proxy (sin Strands).
+# Incluye boto3 reciente porque el cliente bedrock-agentcore no viene en todos
+# los runtimes de Lambda.
+# ---------------------------------------------------------------------------
+build-proxy:
+	@echo "==> Construyendo paquete de la Lambda proxy en $(PROXY_PKG)..."
+	@rm -rf $(PROXY_PKG)
+	@mkdir -p $(PROXY_PKG)
+	$(PIP) install \
+		--quiet \
+		--target $(PROXY_PKG) \
+		--platform $(PKG_ARCH) \
+		--implementation cp \
+		--python-version 3.12 \
+		--only-binary=:all: \
+		"boto3>=1.44.0" \
 		"pydantic>=2.7.0" \
 		"aws-lambda-powertools>=3.0.0" \
 		"aws-xray-sdk>=2.12.0"
-	@cp -r src/kiu $(LAMBDA_PKG)/kiu
-	@echo "==> Paquete Lambda listo en $(LAMBDA_PKG)"
+	@cp -r src/kiu $(PROXY_PKG)/kiu
+	@find $(PROXY_PKG) -name __pycache__ -prune -exec rm -rf {} +
+	@echo "==> Proxy listo: $$(du -sh $(PROXY_PKG) | cut -f1)"
+
+build: build-runtime build-proxy
 
 lint:
-	ruff check src tests infra
+	ruff check src tests infra runtime
 
 typecheck:
 	mypy src/kiu
@@ -53,15 +82,15 @@ test-contract:
 test:
 	pytest tests/unit tests/contract -v
 
-# synth lee BUILD_LAMBDA_PKG para evitar reconstruir el paquete cada vez.
-synth: build-lambda
-	BUILD_LAMBDA_PKG=$(PWD)/$(LAMBDA_PKG) cd $(CDK_DIR) && cdk synth --all
+# synth lee los paquetes ya construidos (BUILD_RUNTIME_PKG / BUILD_PROXY_PKG).
+synth: build
+	cd $(CDK_DIR) && BUILD_RUNTIME_PKG=$(CURDIR)/$(RUNTIME_PKG) BUILD_PROXY_PKG=$(CURDIR)/$(PROXY_PKG) cdk synth --all
 
 ci: lint typecheck test synth
 
 all: install-dev ci
 
 clean:
-	@rm -rf $(LAMBDA_PKG) build/ .mypy_cache .ruff_cache
-	@find . -type d -name __pycache__ -exec rm -rf {} + 2>/dev/null || true
+	@rm -rf build/ .mypy_cache .ruff_cache
+	@find . -type d -name __pycache__ -not -path "./.venv/*" -exec rm -rf {} + 2>/dev/null || true
 	@echo "==> Limpieza completa"

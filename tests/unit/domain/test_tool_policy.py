@@ -13,6 +13,7 @@ from kiu.domain.policies.tool_policy import PolicyViolation, assert_tool_allowed
         "kiu_explain_service",
         "kiu_validate_plan",
         "kiu_list_sources",
+        "kiu_web_search",
     ],
 )
 def test_read_tools_are_allowed(tool_name: str):

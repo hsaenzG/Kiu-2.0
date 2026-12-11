@@ -1,113 +1,68 @@
-"""AgentStack — Lambda function hosting the Kiu agent (Phase 1 MVP).
+"""AgentStack — Kiu en Amazon Bedrock AgentCore Runtime + Lambda proxy (ADR-016).
 
-Phase 1 uses Lambda as the compute target because AgentCore Runtime's CDK L2
-constructs are still stabilising. The Lambda is wired to the same contracts
-(handler, env vars, permissions) that AgentCore Runtime will expect, so the
-migration in Phase 1 final is a stack swap, not a code rewrite.
+Arquitectura:
+    API Gateway (JWT) -> Lambda proxy `kiu-agent` -> AgentCore Runtime (agente Strands)
 
-IAM: least-privilege inline policies only (ADR-008).
+- AgentCore Runtime ejecuta el agente. Cada `runtimeSessionId` obtiene un microVM
+  dedicado (CPU, memoria y filesystem aislados), asi que el historial de un usuario
+  nunca comparte proceso con el de otro.
+- La Lambda proxy valida identidad (JWT), aplica la cuota por usuario en DynamoDB y
+  deriva el `runtimeSessionId` en el servidor. No ejecuta el agente ni usa Bedrock.
 
-Changes vs original:
-  - REL-1: reserved_concurrent_executions=50 to cap blast radius.
-  - REL-2: CloudWatch alarms for Errors, Throttles and Duration.
-  - REL-4: SQS Dead Letter Queue for async failure capture.
-  - SEC-4: Added xray:GetSamplingRules and xray:GetSamplingTargets.
-  - OPS-1: Lambda package is built by Makefile/CI; this stack reads
-           the pre-built directory via BUILD_LAMBDA_PKG env var or falls
-           back to running the build once at synth time (dev convenience).
-  - OPS-3: MetricFilter uses JSON filter pattern instead of columnar.
+IAM: minimo privilegio por componente (ADR-008).
+  - Rol del Runtime: solo `bedrock:InvokeModel*` sobre 3 modelos (+ lo que agrega el L2).
+  - Rol de la Lambda: DynamoDB (tabla de sesiones), invocar ESTE Runtime, logs y X-Ray.
 """
 
 from __future__ import annotations
 
 import os
 import pathlib
-import subprocess
-import sys
 
 import aws_cdk as cdk
+import aws_cdk.aws_bedrockagentcore as agentcore
 import aws_cdk.aws_cloudwatch as cloudwatch
 import aws_cdk.aws_cloudwatch_actions as cloudwatch_actions
 import aws_cdk.aws_dynamodb as dynamodb
 import aws_cdk.aws_iam as iam
 import aws_cdk.aws_lambda as lambda_
 import aws_cdk.aws_logs as logs
-import aws_cdk.aws_s3 as s3
 import aws_cdk.aws_sns as sns
 import aws_cdk.aws_sqs as sqs
 from constructs import Construct
 
-# Repo root is two levels above this file (infra/stacks/agent_stack.py -> repo root)
 _REPO_ROOT = pathlib.Path(__file__).parent.parent.parent.resolve()
-_SRC_DIR = _REPO_ROOT / "src"
-_DEFAULT_PACKAGE_DIR = _REPO_ROOT / "build" / "lambda_package"
 
-# Concurrencia reservada: protege el resto de la cuenta de un spike del agente.
-# Ajustar según carga esperada antes de Phase 2.
+# Concurrencia reservada de la Lambda proxy: limita el blast radius ante un spike.
 _RESERVED_CONCURRENCY = 50
 
+# API Gateway HTTP API corta a los 30 s: la Lambda debe terminar antes.
+_PROXY_TIMEOUT_SECONDS = 29
 
-def _resolve_lambda_package() -> str:
-    """Devuelve la ruta al directorio del paquete Lambda.
+# Sesion de Runtime: se cierra a los 15 min sin uso y como maximo a las 2 h.
+_SESSION_IDLE_TIMEOUT = cdk.Duration.minutes(15)
+_SESSION_MAX_LIFETIME = cdk.Duration.hours(2)
 
-    Orden de preferencia:
-      1. Variable de entorno BUILD_LAMBDA_PKG (seteada por CI/Makefile).
-      2. Directorio por defecto build/lambda_package si ya existe
-         (construcción previa).
-      3. Construye el paquete en synth-time como fallback de desarrollo.
+_MODEL_IDS = (
+    "amazon.nova-lite-v1:0",
+    "amazon.nova-pro-v1:0",
+    "anthropic.claude-haiku-4-5-20251001-v1:0",
+)
 
-    En CI siempre se usa la opción 1 para builds determinísticos.
+
+def _package_dir(env_var: str, default: str, make_target: str) -> str:
+    """Directorio de un paquete construido por `make`. Falla claro si no existe.
+
+    El build NO ocurre durante `cdk synth` para que los assets sean deterministas.
     """
-    env_override = os.environ.get("BUILD_LAMBDA_PKG")
-    if env_override:
-        return env_override
-
-    if _DEFAULT_PACKAGE_DIR.exists():
-        return str(_DEFAULT_PACKAGE_DIR)
-
-    return _build_lambda_package()
-
-
-def _build_lambda_package() -> str:
-    """Instala dependencias runtime + fuente kiu en build/lambda_package.
-
-    Solo se llama en entornos de desarrollo cuando el directorio no existe.
-    CI debe correr `make build-lambda` antes de `cdk synth`.
-    """
-    pkg = _DEFAULT_PACKAGE_DIR
-    pkg.mkdir(parents=True, exist_ok=True)
-
-    subprocess.check_call(
-        [
-            sys.executable, "-m", "pip", "install",
-            "--quiet",
-            "--target", str(pkg),
-            "--platform", "manylinux2014_aarch64",
-            "--implementation", "cp",
-            "--python-version", "3.12",
-            "--only-binary=:all:",
-            "strands-agents>=1.69.0",
-            "boto3>=1.38.0",
-            "mcp>=1.9.0",
-            "pydantic>=2.7.0",
-            "aws-lambda-powertools>=3.0.0",
-            "aws-xray-sdk>=2.12.0",
-        ]
-    )
-
-    kiu_src = _SRC_DIR / "kiu"
-    kiu_dst = pkg / "kiu"
-    if kiu_dst.exists():
-        import shutil
-        shutil.rmtree(kiu_dst)
-    import shutil
-    shutil.copytree(str(kiu_src), str(kiu_dst))
-
-    return str(pkg)
+    path = pathlib.Path(os.environ.get(env_var) or _REPO_ROOT / default)
+    if not (path / "kiu").is_dir():
+        raise FileNotFoundError(f"{path} no existe o esta incompleto. Ejecuta `make {make_target}`.")
+    return str(path)
 
 
 class AgentStack(cdk.Stack):
-    """Lambda + IAM + SQS DLQ + CloudWatch alarms para el agente Kiu."""
+    """AgentCore Runtime (agente) + Lambda proxy + DLQ + alarmas."""
 
     def __init__(
         self,
@@ -116,13 +71,54 @@ class AgentStack(cdk.Stack):
         *,
         log_group: logs.LogGroup,
         sessions_table: dynamodb.Table,
-        artefacts_bucket: s3.Bucket,
         **kwargs: object,
     ) -> None:
         super().__init__(scope, construct_id, **kwargs)
 
         # -------------------------------------------------------------------
-        # Dead Letter Queue (REL-4)
+        # AgentCore Runtime — el agente, un microVM aislado por sesion
+        # -------------------------------------------------------------------
+        runtime_dir = _package_dir("BUILD_RUNTIME_PKG", "build/runtime_package", "build-runtime")
+
+        self.runtime = agentcore.Runtime(
+            self,
+            "AgentRuntime",
+            runtime_name="kiu_agent",
+            description="Agente Kiu (Strands). Un microVM aislado por sesion.",
+            agent_runtime_artifact=agentcore.AgentRuntimeArtifact.from_code_asset(
+                path=runtime_dir,
+                runtime=agentcore.AgentCoreRuntime.PYTHON_3_12,
+                entrypoint=["main.py"],
+                exclude=["**/__pycache__", "**/*.pyc"],
+            ),
+            protocol_configuration=agentcore.ProtocolType.HTTP,
+            # Autenticacion IAM (por defecto): solo la Lambda proxy puede invocarlo.
+            authorizer_configuration=agentcore.RuntimeAuthorizerConfiguration.using_iam(),
+            lifecycle_configuration=agentcore.LifecycleConfiguration(
+                idle_runtime_session_timeout=_SESSION_IDLE_TIMEOUT,
+                max_lifetime=_SESSION_MAX_LIFETIME,
+            ),
+            environment_variables={
+                "KIU_MODEL_ID": "amazon.nova-lite-v1:0",
+                "LOG_LEVEL": "INFO",
+            },
+        )
+
+        # Bedrock: solo los modelos permitidos (no bedrock:*).
+        self.runtime.add_to_role_policy(
+            iam.PolicyStatement(
+                sid="BedrockInvoke",
+                effect=iam.Effect.ALLOW,
+                actions=["bedrock:InvokeModel", "bedrock:InvokeModelWithResponseStream"],
+                resources=[
+                    f"arn:{self.partition}:bedrock:{self.region}::foundation-model/{model_id}"
+                    for model_id in _MODEL_IDS
+                ],
+            )
+        )
+
+        # -------------------------------------------------------------------
+        # Dead Letter Queue de la Lambda proxy (REL-4)
         # -------------------------------------------------------------------
         dlq = sqs.Queue(
             self,
@@ -133,39 +129,18 @@ class AgentStack(cdk.Stack):
         )
 
         # -------------------------------------------------------------------
-        # IAM execution role
+        # Lambda proxy — identidad, cuota y enrutado a la sesion del usuario
         # -------------------------------------------------------------------
         role = iam.Role(
             self,
             "AgentRole",
             assumed_by=iam.ServicePrincipal("lambda.amazonaws.com"),
-            description="Execution role for the Kiu agent Lambda.",
+            description="Rol de la Lambda proxy de Kiu: cuota en DynamoDB e invocar el Runtime.",
         )
-
-        # Bedrock — invoke selected models only (not bedrock:*)
-        role.add_to_policy(
-            iam.PolicyStatement(
-                sid="BedrockInvoke",
-                effect=iam.Effect.ALLOW,
-                actions=["bedrock:InvokeModel", "bedrock:InvokeModelWithResponseStream"],
-                resources=[
-                    f"arn:aws:bedrock:{self.region}::foundation-model/amazon.nova-lite-v1:0",
-                    f"arn:aws:bedrock:{self.region}::foundation-model/amazon.nova-pro-v1:0",
-                    f"arn:aws:bedrock:{self.region}::foundation-model/anthropic.claude-haiku-4-5-20251001-v1:0",
-                ],
-            )
-        )
-
-        # DynamoDB — sessions table only
         sessions_table.grant_read_write_data(role)
-
-        # S3 — artefacts bucket only
-        artefacts_bucket.grant_read_write(role)
-
-        # CloudWatch Logs
         log_group.grant_write(role)
-
-        # X-Ray — incluye sampling rules para evitar errores silenciosos (SEC-4)
+        self.runtime.grant_invoke_runtime(role)
+        dlq.grant_send_messages(role)
         role.add_to_policy(
             iam.PolicyStatement(
                 sid="XRayWrite",
@@ -180,120 +155,99 @@ class AgentStack(cdk.Stack):
             )
         )
 
-        # SQS DLQ — permite que Lambda envie mensajes fallidos
-        dlq.grant_send_messages(role)
-
-        # -------------------------------------------------------------------
-        # Lambda function
-        # -------------------------------------------------------------------
-        package_dir = _resolve_lambda_package()
+        proxy_dir = _package_dir("BUILD_PROXY_PKG", "build/proxy_package", "build-proxy")
 
         self.fn = lambda_.Function(
             self,
             "AgentFunction",
             function_name="kiu-agent",
+            description="Proxy hacia AgentCore Runtime: JWT, cuota por usuario, sesion aislada.",
             runtime=lambda_.Runtime.PYTHON_3_12,
             architecture=lambda_.Architecture.ARM_64,
             handler="kiu.agent.handler.handler",
             code=lambda_.Code.from_asset(
-                package_dir,
+                proxy_dir,
                 exclude=["**/__pycache__", "**/*.pyc", "**/.mypy_cache"],
             ),
             role=role,
-            timeout=cdk.Duration.seconds(60),
-            memory_size=512,
+            timeout=cdk.Duration.seconds(_PROXY_TIMEOUT_SECONDS),
+            memory_size=256,
             tracing=lambda_.Tracing.ACTIVE,
             log_group=log_group,
-            # REL-1: reserva de concurrencia para limitar blast radius
             reserved_concurrent_executions=_RESERVED_CONCURRENCY,
-            # REL-4: DLQ para captura de fallos async
             dead_letter_queue=dlq,
             environment={
-                "KIU_MODEL_ID": "amazon.nova-lite-v1:0",
+                "KIU_AGENT_RUNTIME_ARN": self.runtime.agent_runtime_arn,
                 "KIU_SESSIONS_TABLE": sessions_table.table_name,
-                "KIU_ARTEFACTS_BUCKET": artefacts_bucket.bucket_name,
                 "POWERTOOLS_SERVICE_NAME": "kiu-agent",
                 "LOG_LEVEL": "INFO",
             },
         )
 
         # -------------------------------------------------------------------
-        # CloudWatch Alarms (REL-2)
+        # Alarmas CloudWatch (REL-2)
         # -------------------------------------------------------------------
-        # SNS topic para notificaciones de alarma. Suscribir email en consola
-        # o añadir una suscripcion aqui antes de Phase 2.
         alarm_topic = sns.Topic(
             self,
             "AgentAlarmTopic",
             topic_name="kiu-agent-alarms",
             display_name="Kiu Agent Alarms",
         )
+        ge = cloudwatch.ComparisonOperator.GREATER_THAN_OR_EQUAL_TO_THRESHOLD
+        no_data = cloudwatch.TreatMissingData.NOT_BREACHING
 
-        # Alarm: errores de invocacion
         error_alarm = cloudwatch.Alarm(
             self,
             "AgentErrorAlarm",
             alarm_name="kiu-agent-errors",
-            alarm_description="Lambda errors en el agente Kiu. Revisar logs en /kiu/agent.",
-            metric=self.fn.metric_errors(
-                period=cdk.Duration.minutes(5),
-                statistic="Sum",
-            ),
+            alarm_description="Errores de la Lambda proxy de Kiu. Revisar logs en /kiu/agent.",
+            metric=self.fn.metric_errors(period=cdk.Duration.minutes(5), statistic="Sum"),
             threshold=1,
             evaluation_periods=1,
-            comparison_operator=cloudwatch.ComparisonOperator.GREATER_THAN_OR_EQUAL_TO_THRESHOLD,
-            treat_missing_data=cloudwatch.TreatMissingData.NOT_BREACHING,
+            comparison_operator=ge,
+            treat_missing_data=no_data,
         )
         error_alarm.add_alarm_action(cloudwatch_actions.SnsAction(alarm_topic))
         error_alarm.add_ok_action(cloudwatch_actions.SnsAction(alarm_topic))
 
-        # Alarm: throttles (indica que se alcanzo la concurrencia reservada)
         throttle_alarm = cloudwatch.Alarm(
             self,
             "AgentThrottleAlarm",
             alarm_name="kiu-agent-throttles",
             alarm_description=(
-                "Lambda throttles en kiu-agent. "
-                f"Concurrencia reservada actual: {_RESERVED_CONCURRENCY}. "
+                f"Throttles en kiu-agent (concurrencia reservada: {_RESERVED_CONCURRENCY}). "
                 "Considerar aumentar reserved_concurrent_executions."
             ),
-            metric=self.fn.metric_throttles(
-                period=cdk.Duration.minutes(5),
-                statistic="Sum",
-            ),
+            metric=self.fn.metric_throttles(period=cdk.Duration.minutes(5), statistic="Sum"),
             threshold=5,
             evaluation_periods=2,
-            comparison_operator=cloudwatch.ComparisonOperator.GREATER_THAN_OR_EQUAL_TO_THRESHOLD,
-            treat_missing_data=cloudwatch.TreatMissingData.NOT_BREACHING,
+            comparison_operator=ge,
+            treat_missing_data=no_data,
         )
         throttle_alarm.add_alarm_action(cloudwatch_actions.SnsAction(alarm_topic))
 
-        # Alarm: duracion elevada (p99 > 45s indica problemas con Bedrock)
+        # p99 > 25 s: cerca del limite de 30 s de API Gateway (latencia del Runtime/Bedrock).
         duration_alarm = cloudwatch.Alarm(
             self,
             "AgentDurationAlarm",
             alarm_name="kiu-agent-duration-p99",
             alarm_description=(
-                "P99 de duracion del agente Kiu supera 45s. "
-                "Revisar latencia de Bedrock o aumentar timeout."
+                "P99 de la Lambda proxy supera 25 s: el Runtime o Bedrock responden lento "
+                "y se acerca el limite de 30 s de API Gateway."
             ),
-            metric=self.fn.metric_duration(
-                period=cdk.Duration.minutes(5),
-                statistic="p99",
-            ),
-            threshold=45_000,  # milisegundos
+            metric=self.fn.metric_duration(period=cdk.Duration.minutes(5), statistic="p99"),
+            threshold=25_000,  # milisegundos
             evaluation_periods=3,
-            comparison_operator=cloudwatch.ComparisonOperator.GREATER_THAN_OR_EQUAL_TO_THRESHOLD,
-            treat_missing_data=cloudwatch.TreatMissingData.NOT_BREACHING,
+            comparison_operator=ge,
+            treat_missing_data=no_data,
         )
         duration_alarm.add_alarm_action(cloudwatch_actions.SnsAction(alarm_topic))
 
-        # Alarm: mensajes en DLQ (indica fallos async no resueltos)
         dlq_alarm = cloudwatch.Alarm(
             self,
             "AgentDLQAlarm",
             alarm_name="kiu-agent-dlq-messages",
-            alarm_description="Mensajes en la DLQ de kiu-agent. Revisar logs de invocaciones fallidas.",
+            alarm_description="Mensajes en la DLQ de kiu-agent. Revisar invocaciones fallidas.",
             metric=cloudwatch.Metric(
                 namespace="AWS/SQS",
                 metric_name="ApproximateNumberOfMessagesVisible",
@@ -303,14 +257,15 @@ class AgentStack(cdk.Stack):
             ),
             threshold=1,
             evaluation_periods=1,
-            comparison_operator=cloudwatch.ComparisonOperator.GREATER_THAN_OR_EQUAL_TO_THRESHOLD,
-            treat_missing_data=cloudwatch.TreatMissingData.NOT_BREACHING,
+            comparison_operator=ge,
+            treat_missing_data=no_data,
         )
         dlq_alarm.add_alarm_action(cloudwatch_actions.SnsAction(alarm_topic))
 
         # -------------------------------------------------------------------
         # Outputs
         # -------------------------------------------------------------------
+        cdk.CfnOutput(self, "AgentRuntimeArn", value=self.runtime.agent_runtime_arn)
         cdk.CfnOutput(self, "AgentFunctionArn", value=self.fn.function_arn)
         cdk.CfnOutput(self, "AgentFunctionName", value=self.fn.function_name)
         cdk.CfnOutput(self, "AgentDLQUrl", value=dlq.queue_url)

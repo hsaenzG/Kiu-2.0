@@ -1,0 +1,180 @@
+/*
+ * Tokens de marca de Kiu: ver Obsidian > Projects/Kiu-2.0/Branding.md
+ *
+ * Capa 1: colores de marca (exactos de la guia).
+ * Capa 2: tokens semanticos para tema claro y oscuro. Los componentes usan SOLO esta capa.
+ * Los tonos marcados "derivado" no estan en la guia: se agregaron para cumplir contraste WCAG AA.
+ */
+:root {
+  /* --- Marca (Branding.md) --- */
+  --kiu-ink: #102a43;
+  --kiu-teal: #00a6a6;
+  --kiu-green: #39d353;
+  --kiu-blue: #36a9e1;
+  --kiu-coral: #f04b4b;
+  --kiu-gold: #f5b83d;
+  --cloud-mist: #f5f8fa;
+  --cloud-slate: #52606d;
+
+  /* --- Semanticos: tema claro --- */
+  color-scheme: light;
+  --bg: var(--cloud-mist);
+  --surface: #ffffff;
+  --surface-2: #e6f3f4; /* derivado: tinte de Teal sobre Mist */
+  --text: var(--kiu-ink);
+  --text-muted: var(--cloud-slate);
+  --border: rgba(16, 42, 67, 0.12);
+  --border-strong: rgba(16, 42, 67, 0.38);
+  --shadow: 0 2px 12px rgba(16, 42, 67, 0.09);
+  --shadow-lg: 0 18px 40px rgba(16, 42, 67, 0.12);
+
+  --primary: var(--kiu-teal);
+  --on-primary: var(--kiu-ink); /* 4.9:1 sobre Teal; el blanco solo llega a 3:1 */
+  --accent-text: #007676; /* derivado: Teal oscuro para texto y enlaces (4.8:1 sobre el tinte de superficie) */
+  --accent-text-2: #1b7fb8; /* derivado: Blue oscuro para degradados de texto */
+  --focus: var(--kiu-blue);
+
+  --live-bg: rgba(57, 211, 83, 0.2);
+  --soon-bg: rgba(245, 184, 61, 0.28);
+  --error-bg: rgba(240, 75, 75, 0.12);
+
+  --nav-bg: rgba(245, 248, 250, 0.88);
+  --code-bg: var(--kiu-ink);
+  --code-text: var(--cloud-mist);
+  --code-accent: #6fe0e0; /* derivado */
+  --footer-bg: var(--kiu-ink);
+  --footer-text: var(--cloud-mist);
+  --footer-link: #6fe0e0;
+
+  --hero-bg:
+    radial-gradient(60% 80% at 88% 18%, rgba(0, 166, 166, 0.2), transparent 70%),
+    radial-gradient(50% 70% at 8% 92%, rgba(54, 169, 225, 0.16), transparent 70%), var(--bg);
+  --band-bg:
+    radial-gradient(50% 120% at 100% 0%, rgba(0, 166, 166, 0.16), transparent 70%),
+    radial-gradient(40% 100% at 0% 100%, rgba(54, 169, 225, 0.12), transparent 70%), var(--bg);
+  --map-opacity: 0.45;
+  --map-filter: none;
+
+  --font-sans: "Onest", Arial, sans-serif;
+  --font-mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, "Liberation Mono", monospace;
+  --container-max: 1200px;
+  --space-1: clamp(0.5rem, 1vw + 0.5rem, 2rem);
+  --space-2: clamp(1rem, 1vw + 1rem, 3rem);
+  --space-3: clamp(1.5rem, 1vw + 1.5rem, 4rem);
+  --space-4: clamp(2rem, 1vw + 2rem, 5rem);
+  --space-6: clamp(3rem, 1vw + 3rem, 7rem);
+}
+
+/* --- Semanticos: tema oscuro (fondo Kiu Ink, segun la guia) --- */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: var(--kiu-ink);
+  --surface: #17344f; /* derivado */
+  --surface-2: #1d405e; /* derivado */
+  --text: var(--cloud-mist);
+  --text-muted: #b4c2cf; /* derivado: Slate no tiene contraste suficiente sobre Ink */
+  --border: rgba(245, 248, 250, 0.16);
+  --border-strong: rgba(245, 248, 250, 0.42);
+  --shadow: 0 2px 14px rgba(0, 0, 0, 0.35);
+  --shadow-lg: 0 18px 40px rgba(0, 0, 0, 0.4);
+
+  --accent-text: #4fd1d1; /* derivado */
+  --accent-text-2: #7cc7ee; /* derivado */
+
+  --live-bg: rgba(57, 211, 83, 0.22);
+  --soon-bg: rgba(245, 184, 61, 0.26);
+  --error-bg: rgba(240, 75, 75, 0.2);
+
+  --nav-bg: rgba(16, 42, 67, 0.9);
+  --code-bg: #0a1d2f; /* derivado */
+  --footer-bg: #0a1d2f;
+
+  --hero-bg:
+    radial-gradient(60% 80% at 88% 18%, rgba(0, 166, 166, 0.28), transparent 70%),
+    radial-gradient(50% 70% at 8% 92%, rgba(54, 169, 225, 0.2), transparent 70%), var(--bg);
+  --band-bg:
+    radial-gradient(50% 120% at 100% 0%, rgba(0, 166, 166, 0.2), transparent 70%),
+    radial-gradient(40% 100% at 0% 100%, rgba(54, 169, 225, 0.14), transparent 70%), var(--bg);
+  --map-opacity: 0.1;
+  --map-filter: invert(1);
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  font-optical-sizing: auto;
+  scroll-behavior: smooth;
+}
+
+body {
+  margin: 0;
+  font-family: var(--font-sans);
+  color: var(--text);
+  background: var(--bg);
+  overflow-x: hidden;
+  line-height: 1.5;
+  transition: background 0.25s ease, color 0.25s ease;
+}
+
+h1,
+h2,
+h3,
+h4,
+p,
+ul,
+ol,
+figure {
+  margin: 0;
+}
+
+ul,
+ol {
+  padding: 0;
+  list-style: none;
+}
+
+img {
+  display: block;
+  max-width: 100%;
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+}
+
+button {
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+  border: 0;
+  background: none;
+}
+
+code,
+pre {
+  font-family: var(--font-mono);
+}
+
+:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}
