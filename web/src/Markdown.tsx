@@ -1,94 +1,144 @@
-import { Fragment, type ReactNode } from "react";
+import bash from "highlight.js/lib/languages/bash";
+import css from "highlight.js/lib/languages/css";
+import diff from "highlight.js/lib/languages/diff";
+import dockerfile from "highlight.js/lib/languages/dockerfile";
+import go from "highlight.js/lib/languages/go";
+import ini from "highlight.js/lib/languages/ini";
+import java from "highlight.js/lib/languages/java";
+import javascript from "highlight.js/lib/languages/javascript";
+import json from "highlight.js/lib/languages/json";
+import markdown from "highlight.js/lib/languages/markdown";
+import python from "highlight.js/lib/languages/python";
+import rust from "highlight.js/lib/languages/rust";
+import sql from "highlight.js/lib/languages/sql";
+import typescript from "highlight.js/lib/languages/typescript";
+import xml from "highlight.js/lib/languages/xml";
+import yaml from "highlight.js/lib/languages/yaml";
+import { Children, isValidElement, useState, type ComponentProps, type ReactElement, type ReactNode } from "react";
+import ReactMarkdown, { type Components } from "react-markdown";
+import rehypeHighlight from "rehype-highlight";
+import remarkGfm from "remark-gfm";
 
 /**
- * Renderizador minimo y seguro de las respuestas del agente.
- * Soporta **negrita**, `codigo`, [texto](https://url), URLs sueltas y listas con "- ".
- * Nunca usa innerHTML: todo se emite como nodos de React (texto escapado).
+ * Renderiza las respuestas del agente como Markdown (GFM): encabezados, listas anidadas y de
+ * tareas, tablas, citas, cursiva, tachado, enlaces y bloques de codigo con resaltado.
+ *
+ * Seguridad: el contenido del modelo puede venir de paginas externas (no confiable).
+ *  - No se interpreta HTML crudo (no hay rehype-raw): se muestra como texto.
+ *  - Las imagenes se bloquean (evita pixeles de rastreo y exfiltracion por URL).
+ *  - Solo enlaces http(s) o mailto; se abren con rel="noopener noreferrer".
  */
-const INLINE = /(\*\*[^*]+\*\*|`[^`]+`|\[[^\]]+\]\(https?:\/\/[^\s)]+\)|https?:\/\/[^\s)]+)/g;
 
-function inline(text: string): ReactNode[] {
-  return text.split(INLINE).map((part, i) => {
-    if (part.startsWith("**") && part.endsWith("**") && part.length > 4)
-      return <strong key={i}>{part.slice(2, -2)}</strong>;
-    if (part.startsWith("`") && part.endsWith("`") && part.length > 2)
-      return <code key={i}>{part.slice(1, -1)}</code>;
-    const link = /^\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)$/.exec(part);
-    if (link)
-      return (
-        <a key={i} href={link[2]} target="_blank" rel="noopener noreferrer">
-          {link[1]}
-        </a>
-      );
-    if (/^https?:\/\//.test(part))
-      return (
-        <a key={i} href={part} target="_blank" rel="noopener noreferrer">
-          {part}
-        </a>
-      );
-    return <Fragment key={i}>{part}</Fragment>;
-  });
+// Lenguajes registrados a mano: mantiene el bundle chico y evita la deteccion automatica.
+const LANGUAGES = {
+  bash,
+  css,
+  diff,
+  dockerfile,
+  go,
+  ini,
+  java,
+  javascript,
+  json,
+  markdown,
+  python,
+  rust,
+  sql,
+  typescript,
+  xml,
+  yaml,
+};
+// Alias frecuentes en respuestas de modelos: lenguaje -> alias.
+const ALIASES = {
+  bash: ["sh", "shell", "zsh"],
+  javascript: ["js", "jsx"],
+  typescript: ["ts", "tsx"],
+  python: ["py"],
+  yaml: ["yml"],
+  xml: ["html"],
+  ini: ["toml", "tf", "hcl"],
+  markdown: ["md"],
+  go: ["golang"],
+};
+
+/** Texto plano de un nodo de React (para copiar el codigo ya resaltado). */
+export function textOf(node: ReactNode): string {
+  if (node === null || node === undefined || typeof node === "boolean") return "";
+  if (typeof node === "string" || typeof node === "number") return String(node);
+  if (Array.isArray(node)) return node.map(textOf).join("");
+  if (isValidElement(node)) return textOf((node.props as { children?: ReactNode }).children);
+  return "";
 }
 
-/**
- * Soporta parrafos, listas (- / 1.), encabezados (#..###) y bloques de codigo con ```.
- * Un bloque de codigo sin cerrar (respuesta en streaming) se muestra como codigo igualmente.
- */
+function languageOf(children: ReactNode): string {
+  const child = Children.toArray(children)[0];
+  if (!isValidElement(child)) return "";
+  const className = String((child as ReactElement<{ className?: string }>).props.className ?? "");
+  return /language-([\w+-]+)/.exec(className)?.[1] ?? "";
+}
+
+function CodeBlock({ children }: { children?: ReactNode }) {
+  const [copied, setCopied] = useState(false);
+  const language = languageOf(children);
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(textOf(children).replace(/\n$/, ""));
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 2000);
+    } catch {
+      /* sin permiso de portapapeles: no hay nada que hacer */
+    }
+  };
+  return (
+    <div className="codeblock">
+      <div className="codeblock__bar">
+        <span className="codeblock__lang">{language || "código"}</span>
+        <button type="button" className="codeblock__copy" onClick={() => void copy()}>
+          {copied ? "¡Copiado!" : "Copiar"}
+        </button>
+      </div>
+      <pre tabIndex={0}>{children}</pre>
+    </div>
+  );
+}
+
+const SAFE_LINK = /^(https?:\/\/|mailto:)/i;
+
+const components: Components = {
+  pre: ({ children }) => <CodeBlock>{children}</CodeBlock>,
+  a: ({ href, children }: ComponentProps<"a">) =>
+    href && SAFE_LINK.test(href) ? (
+      <a href={href} target="_blank" rel="noopener noreferrer">
+        {children}
+      </a>
+    ) : (
+      <>{children}</>
+    ),
+  // Sin imagenes: se muestra el texto alternativo.
+  img: ({ alt }: ComponentProps<"img">) => (alt ? <span>{alt}</span> : null),
+  table: ({ children }) => (
+    <div className="md-table" tabIndex={0}>
+      <table>{children}</table>
+    </div>
+  ),
+  // La burbuja ya es un titulo de pagina: los encabezados se reducen a h3-h5.
+  h1: ({ children }) => <h3>{children}</h3>,
+  h2: ({ children }) => <h3>{children}</h3>,
+  h3: ({ children }) => <h4>{children}</h4>,
+  h4: ({ children }) => <h5>{children}</h5>,
+  h5: ({ children }) => <h5>{children}</h5>,
+  h6: ({ children }) => <h5>{children}</h5>,
+};
+
+const REMARK_PLUGINS = [remarkGfm];
+const REHYPE_PLUGINS: ComponentProps<typeof ReactMarkdown>["rehypePlugins"] = [
+  [rehypeHighlight, { languages: LANGUAGES, aliases: ALIASES, detect: false, plainText: ["text", "txt", "plain"] }],
+];
+
 export function Markdown({ text }: { text: string }) {
-  const blocks: ReactNode[] = [];
-  let list: { ordered: boolean; items: string[] } | null = null;
-  let code: string[] | null = null;
-  const flushList = () => {
-    if (!list) return;
-    const { ordered, items } = list;
-    const children = items.map((li, i) => <li key={i}>{inline(li)}</li>);
-    blocks.push(ordered ? <ol key={`l-${blocks.length}`}>{children}</ol> : <ul key={`l-${blocks.length}`}>{children}</ul>);
-    list = null;
-  };
-  const flushCode = () => {
-    if (!code) return;
-    blocks.push(
-      <pre key={`c-${blocks.length}`} tabIndex={0}>
-        <code>{code.join("\n")}</code>
-      </pre>,
-    );
-    code = null;
-  };
-  for (const line of text.split("\n")) {
-    if (/^\s*```/.test(line)) {
-      if (code) flushCode();
-      else {
-        flushList();
-        code = [];
-      }
-      continue;
-    }
-    if (code) {
-      code.push(line);
-      continue;
-    }
-    const heading = /^(#{1,3})\s+(.*)$/.exec(line);
-    if (heading) {
-      flushList();
-      blocks.push(
-        <p key={`h-${blocks.length}`} className="md-heading">
-          <strong>{inline(heading[2] ?? "")}</strong>
-        </p>,
-      );
-      continue;
-    }
-    const item = /^\s*(?:([-*])|(\d+)[.)])\s+(.*)$/.exec(line);
-    if (item) {
-      const ordered = item[2] !== undefined;
-      if (list && list.ordered !== ordered) flushList();
-      list ??= { ordered, items: [] };
-      list.items.push(item[3] ?? "");
-      continue;
-    }
-    flushList();
-    if (line.trim()) blocks.push(<p key={`p-${blocks.length}`}>{inline(line)}</p>);
-  }
-  flushList();
-  flushCode();
-  return <>{blocks}</>;
+  return (
+    <ReactMarkdown remarkPlugins={REMARK_PLUGINS} rehypePlugins={REHYPE_PLUGINS} components={components}>
+      {text}
+    </ReactMarkdown>
+  );
 }
