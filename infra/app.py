@@ -51,6 +51,8 @@ mcp = McpStack(
     "KiuMcp",
     user_pool=auth.user_pool,
     user_pool_client=auth.user_pool_client,
+    google_docs_secret=agent.google_docs_secret,
+    google_docs_key=agent.google_docs_key,
     env=env,
 )
 

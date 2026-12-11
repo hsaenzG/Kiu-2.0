@@ -1,6 +1,6 @@
 """McpStack — servidor MCP de Kiu en Amazon Bedrock AgentCore Runtime (ADR-017).
 
-Expone las 5 herramientas de solo lectura de Kiu como servidor MCP remoto
+Expone las 7 herramientas de solo lectura de Kiu como servidor MCP remoto
 (Streamable HTTP, `/mcp` en el puerto 8000). Los clientes MCP lo invocan con:
 
     POST https://bedrock-agentcore.<region>.amazonaws.com/runtimes/<arn codificado>/invocations?qualifier=DEFAULT
@@ -9,9 +9,9 @@ Expone las 5 herramientas de solo lectura de Kiu como servidor MCP remoto
 Autenticacion: JWT de Cognito, el mismo User Pool y app client que el sitio web,
 asi que el token que obtiene un usuario al ingresar tambien sirve para MCP.
 
-Las herramientas no llaman a Bedrock ni a otros servicios, por eso el rol del
-Runtime no recibe permisos adicionales a los que agrega el constructo L2
-(logs, X-Ray y lectura del asset de codigo).
+Las herramientas no llaman a Bedrock. Las de documentacion (`kiu_docs_*`, ADR-021) salen a
+los servidores MCP publicos de AWS, Azure y Google; para Google el rol solo puede leer el
+secreto con la API key (y su CMK). Sin ese permiso, Google Cloud responde "no disponible".
 """
 
 from __future__ import annotations
@@ -22,6 +22,9 @@ import pathlib
 import aws_cdk as cdk
 import aws_cdk.aws_bedrockagentcore as agentcore
 import aws_cdk.aws_cognito as cognito
+import aws_cdk.aws_iam as iam
+import aws_cdk.aws_kms as kms
+import aws_cdk.aws_secretsmanager as secretsmanager
 from constructs import Construct
 
 _REPO_ROOT = pathlib.Path(__file__).parent.parent.parent.resolve()
@@ -49,6 +52,8 @@ class McpStack(cdk.Stack):
         *,
         user_pool: cognito.IUserPool,
         user_pool_client: cognito.IUserPoolClient,
+        google_docs_secret: secretsmanager.ISecret,
+        google_docs_key: kms.IKey,
         **kwargs: object,
     ) -> None:
         super().__init__(scope, construct_id, **kwargs)
@@ -57,7 +62,7 @@ class McpStack(cdk.Stack):
             self,
             "McpRuntime",
             runtime_name="kiu_mcp",
-            description="Servidor MCP de Kiu (5 herramientas de solo lectura).",
+            description="Servidor MCP de Kiu (7 herramientas de solo lectura).",
             agent_runtime_artifact=agentcore.AgentRuntimeArtifact.from_code_asset(
                 path=_runtime_package_dir(),
                 runtime=agentcore.AgentCoreRuntime.PYTHON_3_12,
@@ -74,7 +79,31 @@ class McpStack(cdk.Stack):
                 idle_runtime_session_timeout=_SESSION_IDLE_TIMEOUT,
                 max_lifetime=_SESSION_MAX_LIFETIME,
             ),
-            environment_variables={"LOG_LEVEL": "INFO"},
+            environment_variables={
+                "LOG_LEVEL": "INFO",
+                "KIU_GOOGLE_DOCS_SECRET_ARN": google_docs_secret.secret_arn,
+            },
+        )
+
+        # Solo lectura de ESTE secreto y uso de SU CMK a traves de Secrets Manager. Sin wildcards.
+        # No se usa `grant_read`: modificaria la politica de la CMK (en KiuAgent) y crearia una
+        # dependencia circular entre stacks. La politica por defecto de la CMK delega en IAM.
+        self.runtime.add_to_role_policy(
+            iam.PolicyStatement(
+                sid="GoogleDocsApiKeyRead",
+                effect=iam.Effect.ALLOW,
+                actions=["secretsmanager:GetSecretValue", "secretsmanager:DescribeSecret"],
+                resources=[google_docs_secret.secret_arn],
+            )
+        )
+        self.runtime.add_to_role_policy(
+            iam.PolicyStatement(
+                sid="GoogleDocsApiKeyDecrypt",
+                effect=iam.Effect.ALLOW,
+                actions=["kms:Decrypt"],
+                resources=[google_docs_key.key_arn],
+                conditions={"StringEquals": {"kms:ViaService": f"secretsmanager.{self.region}.amazonaws.com"}},
+            )
         )
 
         # URL de invocacion: el ARN va codificado como un solo segmento de ruta

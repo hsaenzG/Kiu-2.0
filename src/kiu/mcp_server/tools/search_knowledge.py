@@ -6,6 +6,7 @@ Searches approved knowledge notes and returns fragments with their source.
 from __future__ import annotations
 
 import logging
+import re
 from typing import Annotated, Any
 
 from pydantic import BaseModel, Field, StringConstraints
@@ -66,7 +67,8 @@ def kiu_search_knowledge(query: str, max_results: int = 3, provider: str | None 
     if not fragments:
         result = ToolResult.error(
             ToolStatus.NOT_FOUND,
-            f"No results found for '{validated.query}'. Try a broader query.",
+            f"No results found for '{validated.query}' in the Kiu catalog. "
+            "Use kiu_docs_search (provider aws, gcp or azure) to search the official documentation.",
             cid,
         )
         return result.model_dump_json()
@@ -163,6 +165,13 @@ _KNOWLEDGE: list[dict[str, Any]] = [
 ]
 
 
+# Palabras demasiado comunes para decidir por si solas: "Aurora PostgreSQL Serverless" no es Lambda.
+_GENERIC_KEYWORDS = frozenset(
+    {"serverless", "function", "función", "container", "google", "microsoft", "database", "storage", "ai", "ia"}
+)
+def _mentions(query: str, keyword: str) -> bool:
+    """`keyword` aparece como palabra completa (evita que "ia" coincida dentro de "media")."""
+    return re.search(rf"(?<![\w-]){re.escape(keyword)}(?![\w-])", query) is not None
 def _query_knowledge_base(
     query: str,
     max_results: int,
@@ -173,7 +182,7 @@ def _query_knowledge_base(
     matches = [
         item
         for item in _KNOWLEDGE
-        if any(kw in q for kw in item["keywords"])
+        if any(_mentions(q, kw) for kw in item["keywords"] if kw not in _GENERIC_KEYWORDS)
         and (provider is None or item["provider"] == provider)
     ]
     return sorted(matches, key=lambda x: x["relevance"], reverse=True)[:max_results]

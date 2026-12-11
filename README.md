@@ -103,8 +103,8 @@ tests/            # unit, contract y evals
 | `kiu_validate_plan` | Revisa un plan de infra contra reglas de seguridad y costo | sí | sí |
 | `kiu_list_sources` | Proveedores registrados con versión y fecha | sí | sí |
 | `kiu_web_search` | Búsqueda web con Nova Web Grounding | sí | no |
-| `kiu_docs_search` | Busca en la documentación oficial de AWS, Google Cloud o Azure | sí | no |
-| `kiu_docs_read` | Lee una página de documentación devuelta por la búsqueda | sí | no |
+| `kiu_docs_search` | Busca en la documentación oficial de AWS, Google Cloud o Azure | sí | sí |
+| `kiu_docs_read` | Lee una página de documentación devuelta por la búsqueda | sí | sí |
 
 ## Documentación oficial por proveedor (MCP)
 
@@ -115,6 +115,8 @@ El agente del chat consulta los servidores MCP de documentación de cada nube. S
 | AWS | `https://knowledge-mcp.global.api.aws` | ninguna |
 | Azure | `https://learn.microsoft.com/api/mcp` (Microsoft Learn) | ninguna |
 | Google Cloud | `https://developerknowledge.googleapis.com/mcp` | API key en Secrets Manager |
+
+Las dos herramientas están también en el servidor MCP de Kiu. `kiu_web_search` no, porque tiene costo por uso y el MCP no tiene cuota por usuario.
 
 Para activar Google Cloud: habilita la Developer Knowledge API en un proyecto de Google Cloud, crea una API key restringida a esa API y guárdala (sin dejarla en el historial del shell):
 

@@ -57,6 +57,19 @@ export const FEATURES: Feature[] = [
     description: "Revisa qué proveedores respaldan las respuestas, su versión y la fecha de sincronización.",
     example: "¿Qué fuentes usas?",
   },
+  {
+    tool: "kiu_docs_search",
+    title: "Busca en la documentación oficial",
+    description:
+      "Consulta en vivo la documentación oficial de AWS, Google Cloud o Azure y devuelve fragmentos con su enlace.",
+    example: "¿Cómo funciona Aurora PostgreSQL Serverless?",
+  },
+  {
+    tool: "kiu_docs_read",
+    title: "Lee una página de documentación",
+    description: "Abre la página completa (recortada) de un resultado de la búsqueda cuando el fragmento no basta.",
+    example: "Lee la página de concurrencia de Cloud Run",
+  },
 ];
 
 export const PRINCIPLES = [
@@ -122,7 +135,7 @@ export const ROADMAP: RoadmapItem[] = [
     status: "now",
     items: [
       "Chat web con login y sesiones aisladas",
-      "5 herramientas de solo lectura",
+      "7 herramientas de solo lectura",
       "Servidor MCP remoto (AgentCore Runtime) y local",
       "Catálogo curado de AWS, Google Cloud y Microsoft Learn",
     ],

@@ -87,7 +87,7 @@ class AgentStack(cdk.Stack):
         # carga el operador (put-secret-value) y CloudFormation no la sobrescribe en despliegues
         # posteriores mientras la plantilla no cambie. Sin key, Kiu responde sin Google Cloud.
         # Google no permite rotar la key automaticamente: se rota a mano (ver Security.md).
-        google_docs_key = kms.Key(
+        self.google_docs_key = google_docs_key = kms.Key(
             self,
             "GoogleDocsSecretKey",
             description="CMK del secreto con la API key de Google Developer Knowledge.",
