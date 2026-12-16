@@ -20,6 +20,7 @@ export function McpConnect() {
   const [token, setToken] = useState<CopyState>("idle");
   const [url, setUrl] = useState<CopyState>("idle");
   const [snippet, setSnippet] = useState<CopyState>("idle");
+  const [withToken, setWithToken] = useState<CopyState>("idle");
 
   const open = async () => {
     dialog.current?.showModal();
@@ -53,6 +54,19 @@ export function McpConnect() {
     }
   };
 
+  // Configuracion completa con el token incluido: nunca se muestra, solo se copia.
+  const copyConfigWithToken = async () => {
+    try {
+      const info = await getAccessTokenInfo();
+      if (!info) throw new Error("sin sesion");
+      await navigator.clipboard.writeText(mcpRemoteConfig(config.mcpUrl, info.token));
+      setMinutes(minutesLeft(info.expiresAt));
+      flash(setWithToken, "copied");
+    } catch {
+      flash(setWithToken, "error");
+    }
+  };
+
   const label = (state: CopyState, idle: string) =>
     state === "copied" ? "¡Copiado!" : state === "error" ? "No se pudo copiar" : idle;
 
@@ -72,8 +86,8 @@ export function McpConnect() {
             Conecta Kiu a tu editor
           </h2>
           <p className="paragraph">
-            Usa tu sesión para que un cliente MCP (como Kiro) llame a las herramientas de Kiu. Pega el token en
-            la variable de entorno <code>KIU_TOKEN</code>.
+            Usa tu sesión para que un cliente MCP (como Kiro) llame a las herramientas de Kiu. El token dura 1 hora;
+            cuando venza, copia uno nuevo y reinicia el servidor MCP en tu editor.
           </p>
 
           <ol className="steps">
@@ -88,16 +102,10 @@ export function McpConnect() {
             </li>
             <li>
               <span>
-                Agrega esta configuración a tu <code>mcp.json</code>.
+                Copia la configuración <strong>con tu token incluido</strong> y pégala en tu <code>mcp.json</code>{" "}
+                (Kiro: <code>.kiro/settings/mcp.json</code>). Es lo más simple, porque las apps de escritorio no ven
+                las variables de la terminal.
               </span>
-              <div className="mcp-dialog__row">
-                <button type="button" className="toolbar-btn" onClick={() => void copy(mcpRemoteConfig(config.mcpUrl), setSnippet)}>
-                  {label(snippet, "Copiar configuración")}
-                </button>
-              </div>
-            </li>
-            <li>
-              <span>Copia tu token de acceso. No se muestra en pantalla; trátalo como una contraseña.</span>
               <div className="mcp-dialog__row">
                 <button
                   type="button"
@@ -105,17 +113,31 @@ export function McpConnect() {
                   data-variant="primary"
                   data-round="full"
                   data-size="medium"
-                  onClick={() => void copyToken()}
+                  onClick={() => void copyConfigWithToken()}
                 >
-                  {label(token, "Copiar mi token")}
+                  {label(withToken, "Copiar configuración con mi token")}
                 </button>
                 <small role="status">
                   {minutes === null
-                    ? "Vence en aproximadamente 1 hora."
+                    ? "El token vence en aproximadamente 1 hora."
                     : minutes > 0
-                      ? `Vence en ${minutes} min. Vuelve aquí para copiar uno nuevo.`
-                      : "Vence en menos de 1 min."}
+                      ? `El token vence en ${minutes} min. Vuelve aquí para copiar uno nuevo.`
+                      : "El token vence en menos de 1 min."}
                 </small>
+              </div>
+            </li>
+            <li>
+              <span>
+                Alternativa: copia solo la configuración y define la variable <code>KIU_TOKEN</code> en el entorno
+                donde se abre tu editor.
+              </span>
+              <div className="mcp-dialog__row">
+                <button type="button" className="toolbar-btn" onClick={() => void copy(mcpRemoteConfig(config.mcpUrl), setSnippet)}>
+                  {label(snippet, "Copiar configuración con variable")}
+                </button>
+                <button type="button" className="toolbar-btn" onClick={() => void copyToken()}>
+                  {label(token, "Copiar solo el token")}
+                </button>
               </div>
             </li>
           </ol>

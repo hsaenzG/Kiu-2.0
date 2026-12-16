@@ -148,7 +148,10 @@ tests/            # unit, contract y evals
 
 ## Conectar un cliente MCP
 
-Con sesión iniciada en el chat, el botón **Conectar por MCP** copia la URL del servidor, la configuración y tu token de acceso (dura 1 hora y no se muestra en pantalla). Pon el token en la variable `KIU_TOKEN` y usa la configuración `mcp.json` copiada:
+Con sesión iniciada en el chat, el botón **Conectar por MCP** tiene dos caminos (el token dura 1 hora y nunca se muestra en pantalla):
+
+1. **Copiar configuración con mi token** (recomendado): pega el resultado en tu `mcp.json` (Kiro: `.kiro/settings/mcp.json`) y reinicia el servidor MCP en el editor.
+2. **Copiar configuración con variable**: define `KIU_TOKEN` en el entorno donde se abre el editor.
 
 ```json
 {
@@ -160,6 +163,16 @@ Con sesión iniciada en el chat, el botón **Conectar por MCP** copia la URL del
   }
 }
 ```
+
+### Solución de problemas
+
+| Síntoma | Causa | Solución |
+|---|---|---|
+| `Incompatible auth server: does not support dynamic client registration` | El cliente no envió el header `Authorization`. AgentCore responde 401 con `WWW-Authenticate: ... resource_metadata`, y el cliente intenta OAuth, que Cognito no soporta. Pasa sobre todo cuando `${KIU_TOKEN}` no existe en el entorno del editor (las apps de escritorio no heredan las variables de la terminal). | Usa la configuración con el token incluido, o abre el editor desde una terminal donde `KIU_TOKEN` esté definido. |
+| 403 `Failed to parse token` | El header existe pero el token es inválido o quedó con el texto literal `${KIU_TOKEN}`. | Copia un token nuevo. |
+| 401 o 403 después de un rato | El token venció (1 hora). | Copia uno nuevo y reinicia el servidor MCP. |
+
+El inicio de sesión automático (OAuth) desde clientes MCP está en el roadmap: Cognito no admite el registro dinámico de clientes que esos clientes esperan.
 
 ## Despliegue
 

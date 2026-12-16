@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { getAccessToken } from "../auth";
+import { mcpRemoteConfig } from "../content";
 import { useAuth } from "../auth-context";
-import { isConfigured } from "../config";
+import { config, isConfigured } from "../config";
 import { Link } from "../router";
 
 /**
@@ -11,6 +12,7 @@ import { Link } from "../router";
 export function TokenCopy() {
   const { email } = useAuth();
   const [state, setState] = useState<"idle" | "copied" | "error">("idle");
+  const [cfgState, setCfgState] = useState<"idle" | "copied" | "error">("idle");
 
   if (!isConfigured) return null;
 
@@ -35,6 +37,19 @@ export function TokenCopy() {
     window.setTimeout(() => setState("idle"), 2500);
   };
 
+  // Configuracion completa con el token incluido (no se muestra): para apps de escritorio que no
+  // ven las variables de la terminal.
+  const copyConfig = async () => {
+    try {
+      const token = await getAccessToken();
+      if (!token) throw new Error("sin sesión");
+      await navigator.clipboard.writeText(mcpRemoteConfig(config.mcpUrl, token));
+      setCfgState("copied");
+    } catch {
+      setCfgState("error");
+    }
+    window.setTimeout(() => setCfgState("idle"), 2500);
+  };
   return (
     <div className="token-copy">
       <button
@@ -45,6 +60,20 @@ export function TokenCopy() {
         onClick={copy}
       >
         {state === "copied" ? "¡Token copiado!" : "Copiar mi token de acceso"}
+      </button>
+      <button
+        type="button"
+        data-component="button"
+        data-variant="outline"
+        data-round="full"
+        data-size="medium"
+        onClick={copyConfig}
+      >
+        {cfgState === "copied"
+          ? "¡Configuración copiada!"
+          : cfgState === "error"
+            ? "No se pudo copiar"
+            : "Copiar configuración con mi token"}
       </button>
       <small role="status">
         {state === "error"
