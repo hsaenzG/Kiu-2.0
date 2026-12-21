@@ -148,7 +148,10 @@ tests/            # unit, contract y evals
 
 ## Conectar un cliente MCP
 
-Con sesión iniciada en el chat, el botón **Conectar por MCP** copia la URL del servidor, la configuración y tu token de acceso (dura 1 hora y no se muestra en pantalla). Pon el token en la variable `KIU_TOKEN` y usa la configuración `mcp.json` copiada:
+Con sesión iniciada en el chat, el botón **Conectar por MCP** tiene dos caminos (el token dura 1 hora y nunca se muestra en pantalla):
+
+1. **Copiar configuración con mi token** (recomendado): pega el resultado en tu `mcp.json` (Kiro: `.kiro/settings/mcp.json`) y reinicia el servidor MCP en el editor.
+2. **Copiar configuración con variable**: define `KIU_TOKEN` en el entorno donde se abre el editor.
 
 ```json
 {
@@ -160,6 +163,38 @@ Con sesión iniciada en el chat, el botón **Conectar por MCP** copia la URL del
   }
 }
 ```
+
+### Solución de problemas
+
+| Síntoma | Causa | Solución |
+|---|---|---|
+| `Incompatible auth server: does not support dynamic client registration` | El cliente no envió el header `Authorization`. AgentCore responde 401 con `WWW-Authenticate: ... resource_metadata`, y el cliente intenta OAuth, que Cognito no soporta. Pasa sobre todo cuando `${KIU_TOKEN}` no existe en el entorno del editor (las apps de escritorio no heredan las variables de la terminal). | Usa la configuración con el token incluido, o abre el editor desde una terminal donde `KIU_TOKEN` esté definido. |
+| 403 `Failed to parse token` | El header existe pero el token es inválido o quedó con el texto literal `${KIU_TOKEN}`. | Copia un token nuevo. |
+| 401 o 403 después de un rato | El token venció (1 hora). | Copia uno nuevo y reinicia el servidor MCP. |
+| `404` con «No endpoint or agent found with qualifier 'DEFAULT'» | La URL no corresponde a un runtime: ARN con el id o la cuenta equivocados, o copiado a mano con errores. El mensaje es el mismo con o sin `?qualifier=`. | Copia la URL con el botón **Copiar URL** del chat (no la escribas a mano). Compruébala con la prueba rápida de abajo. |
+| `405` «SSE error: Non-200 status code (405)» | El servidor MCP es de solo `POST` (Streamable HTTP sin estado) y rechaza cualquier `GET` con 405, antes de autenticar. El cliente cayó al transporte SSE, lo que puede ocultar el error real de la petición `POST` anterior (por ejemplo un token vacío o vencido, que da 403). | Verifica URL y token con la prueba rápida. Si da 200, el servidor está bien y el problema está en la configuración del cliente (usa la configuración con el token incluido). |
+
+### Prueba rápida de conexión
+
+Separa los problemas de URL, token y cliente sin depender del editor. Define `KIU_MCP_URL` (botón **Copiar URL**) y `KIU_TOKEN` (botón **Copiar solo el token**) y ejecuta:
+
+```bash
+curl -s -o /dev/null -w "%{http_code}\n" -X POST "$KIU_MCP_URL" \
+  -H "Authorization: Bearer $KIU_TOKEN" \
+  -H "Content-Type: application/json" \
+  -H "Accept: application/json, text/event-stream" \
+  -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26","capabilities":{},"clientInfo":{"name":"curl","version":"1"}}}'
+```
+
+| Código | Significa |
+|---|---|
+| `200` | URL y token correctos. Si tu editor falla, el problema está en su configuración. |
+| `401` | No se envió el header `Authorization` (el cliente intentará OAuth). |
+| `403` | Token vacío, inválido o vencido. |
+| `404` | La URL no corresponde a un runtime (ARN o qualifier incorrectos). |
+| `405` | Se usó `GET`. El servidor solo acepta `POST`: es lo esperado. |
+
+El inicio de sesión automático (OAuth) desde clientes MCP está en el roadmap: Cognito no admite el registro dinámico de clientes que esos clientes esperan.
 
 ## Despliegue
 

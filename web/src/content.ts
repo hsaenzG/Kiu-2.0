@@ -140,16 +140,21 @@ export const CHAT_STEPS = [
 export const MCP_STEPS = [
   "Ingresa o crea tu cuenta en el chat: es el mismo usuario para el chat y para MCP.",
   "Copia tu token de acceso aquí abajo, o con el botón Conectar por MCP del chat (dura 1 hora), y guárdalo en una variable de entorno: export KIU_TOKEN=\"...\"",
-  "Agrega Kiu a tu cliente MCP con la configuración de la derecha y reinícialo. Kiro: .kiro/settings/mcp.json.",
+  "Agrega Kiu a tu cliente MCP con la configuración de la derecha y reinícialo. Kiro: .kiro/settings/mcp.json. Si tu editor es una app de escritorio y no ve la variable, usa el botón que copia la configuración con tu token incluido.",
 ];
 
-/** Configuracion de un cliente MCP remoto (formato url + headers, p. ej. Kiro). */
-export const mcpRemoteConfig = (url: string) => `{
+/**
+ * Configuracion de un cliente MCP remoto (formato url + headers, p. ej. Kiro).
+ * Sin `token` usa la variable KIU_TOKEN. Las apps de escritorio no heredan las variables de la
+ * terminal: si falta el header, el servidor responde 401 y el cliente intenta OAuth (que Cognito
+ * no soporta). Con `token` el header va completo y el cliente no necesita variables.
+ */
+export const mcpRemoteConfig = (url: string, token?: string) => `{
   "mcpServers": {
     "kiu": {
       "url": "${url || "https://<endpoint-de-kiu>/invocations"}",
       "headers": {
-        "Authorization": "Bearer \${KIU_TOKEN}"
+        "Authorization": "Bearer ${token ?? "\${KIU_TOKEN}"}"
       }
     }
   }
